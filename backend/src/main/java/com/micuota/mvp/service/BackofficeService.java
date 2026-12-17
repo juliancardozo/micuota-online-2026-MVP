@@ -306,7 +306,7 @@ public class BackofficeService {
             .map(payment -> {
                 TeacherProfile profile = teacherProfileRepository.findById(payment.getTeacherId()).orElse(null);
                 String professional = profile != null ? profile.getDisplayName() : "Profesional";
-                String checkoutInApp = "/pago.html?operationId=" + payment.getId();
+                String checkoutInApp = "/pago.html?c=" + payment.getPublicToken();
                 return new StudentPaymentView(
                     payment.getId(),
                     payment.getDescription(),

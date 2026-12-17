@@ -1,53 +1,27 @@
-# Conciliacion
+# Conciliación
 
-La conciliacion compara lo que MiCuota esperaba con lo que informo el proveedor.
+Un cobro de Mercado Pago se acredita solo si el pago leído de su API coincide en **referencia, importe, moneda y cuenta
+que cobró**. El regreso del navegador no acredita nada.
 
-## Estado actual
-
-`PaymentOperation` tiene:
-
-- `reconciliationStatus`
-- `lastReconciledAt`
-- `rawResponse`
-- `providerReference`
-- `status`
-
-## Estados sugeridos
-
-| Estado | Significado |
+| `reconciliationStatus` | Significado |
 | --- | --- |
-| `PENDING` | Aun no conciliado o sin cierre definitivo. |
-| `MATCHED` | Coincide con lo esperado. |
-| `MISMATCH` | Hay diferencia o inconsistencia. |
+| `PENDING` | Sin pago todavía. |
+| `MATCHED` | Pagado y verificado, o marcado pagado a mano. |
+| `MISMATCH` | Lo tiene que mirar una persona. |
 
-## Entradas de conciliacion
+`reconciliationDetail` guarda `MOTIVO:idDePago`:
 
-- Webhook del proveedor.
-- Consulta directa al PSP.
-- Job programado.
-- Operacion manual de soporte.
+| Motivo | Qué pasó | Estado del cobro |
+| --- | --- | --- |
+| `AMOUNT_MISMATCH`, `CURRENCY_MISMATCH`, `COLLECTOR_MISMATCH` | El pago existe pero no coincide | No se acredita |
+| `DUPLICATE_PAYMENT` | Segundo pago, o pago de un cobro ya marcado a mano | Queda pagado con el primero |
+| `PARTIAL_REFUND` | Devolución parcial (`mpRefundedAmount`) | Sigue pagado |
+| `REFUNDED`, `CHARGED_BACK` | Devolución total o contracargo | Deja de estar pagado, sin recordatorios al cliente |
 
-## Eventos recomendados
+Reglas: los webhooks del mismo cobro se procesan de a uno; una notificación más vieja que la última
+(`date_last_updated`) se ignora; autorizar una suscripción no es un pago. La revisión diaria conserva los motivos.
 
-- `RECONCILIATION_MATCHED`
-- `RECONCILIATION_MISMATCHED`
+Importes: `mpFeeAmount` es todo lo descontado al profesional, `mpApplicationFeeAmount` la parte de MiCuota y
+`mpNetReceivedAmount` lo que recibió. `marketplaceFeeAmount` es lo **pedido**, no lo cobrado.
 
-## Criterios minimos
-
-Un pago se considera conciliado si coincide:
-
-- provider
-- providerReference
-- monto
-- moneda
-- estado final
-
-## Siguiente capa tecnica
-
-Separar `Receivable` de `PaymentOperation`:
-
-- `Receivable`: deuda/cuota que se espera cobrar.
-- `PaymentOperation`: intento concreto contra un proveedor.
-- `PaymentEvent`: historia auditable.
-
-Eso permite varios intentos para una misma deuda.
+Pendiente: si un webhook se pierde, nadie consulta a Mercado Pago por su cuenta.

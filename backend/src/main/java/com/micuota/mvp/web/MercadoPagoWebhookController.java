@@ -8,6 +8,7 @@ import com.micuota.mvp.domain.OperationStatus;
 import com.micuota.mvp.domain.PaymentOperation;
 import com.micuota.mvp.service.MercadoPagoPaymentDetails;
 import com.micuota.mvp.service.MercadoPagoService;
+import com.micuota.mvp.service.MercadoPagoWebhookTarget;
 import com.micuota.mvp.service.PaymentService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -41,6 +42,9 @@ public class MercadoPagoWebhookController {
     @Value("${app.payments.mercadopago.webhook-secret:}")
     private String webhookSecret;
 
+    @Value("${app.payments.mercadopago.webhook-signature-required:false}")
+    private boolean signatureRequired;
+
     public MercadoPagoWebhookController(
         PaymentService paymentService,
         MercadoPagoService mercadoPagoService,
@@ -70,19 +74,17 @@ public class MercadoPagoWebhookController {
             return ignored("Tipo de notificacion no soportado: " + type);
         }
 
-        // Los hints solo sirven para elegir el token del profesor; el estado y las referencias salen de la API de Mercado Pago.
+        // La referencia de la URL solo elige el cobro y la credencial; estado, importe y cuenta salen de la API de Mercado Pago.
         String externalReferenceHint = firstNonBlank(queryParams.get("externalReference"), queryParams.get("external_reference"));
-        String accessToken = paymentService
-            .mercadoPagoAccessTokenForOperationReference(externalReferenceHint, preapproval ? dataId : null)
-            .orElse(null);
-        if (accessToken == null) {
-            log.warn("Webhook Mercado Pago ignorado: sin operacion/token para dataId={} externalReference={}", dataId, externalReferenceHint);
-            return ignored("Operacion sin Access Token Mercado Pago asociado");
+        MercadoPagoWebhookTarget target = paymentService.mercadoPagoWebhookTarget(externalReferenceHint, preapproval ? dataId : null).orElse(null);
+        if (target == null) {
+            log.warn("Webhook Mercado Pago ignorado: sin cobro conectado para dataId={}", dataId);
+            return ignored("Operacion sin Mercado Pago conectado");
         }
 
         JsonNode providerLookup = preapproval
-            ? mercadoPagoService.getPreapproval(accessToken, dataId).body()
-            : mercadoPagoService.getPayment(accessToken, dataId).body();
+            ? mercadoPagoService.getPreapproval(target.accessToken(), dataId).body()
+            : mercadoPagoService.getPayment(target.accessToken(), dataId).body();
         MercadoPagoLookup lookup = new MercadoPagoLookup(
             type,
             firstNonBlank(providerLookup.path("status").asText("")),
@@ -90,18 +92,23 @@ public class MercadoPagoWebhookController {
             firstNonBlank(providerLookup.path(preapproval ? "id" : "preference_id").asText("")),
             providerLookup
         );
+        // El recurso consultado tiene que ser de este cobro: si no, un comercio podria pagar cobros de otro.
+        if (target.externalReference() == null || !target.externalReference().equals(lookup.externalReference())) {
+            log.warn("Webhook Mercado Pago ignorado: la referencia no es del cobro operationId={} dataId={}", target.operationId(), dataId);
+            return ignored("La referencia no corresponde al cobro");
+        }
         OperationStatus status = toOperationStatus(lookup.status());
         String rawEvent = buildRawEvent(headers, queryParams, payload, lookup);
-        // Id, comision y neto reales del pago segun Mercado Pago (no aplica a preapprovals).
-        MercadoPagoPaymentDetails paymentDetails = preapproval ? null : MercadoPagoPaymentDetails.fromPayment(providerLookup);
 
         PaymentOperation operation;
-        if (lookup.externalReference() != null) {
-            operation = paymentService.updateStatusByExternalReference(lookup.externalReference(), status, rawEvent, paymentDetails);
-        } else if (lookup.providerReference() != null) {
-            operation = paymentService.updateStatusByProviderReference(lookup.providerReference(), status, rawEvent, paymentDetails);
+        if (preapproval) {
+            operation = paymentService.applyMercadoPagoPreapproval(target.operationId(), status, rawEvent);
         } else {
-            return ignored("Mercado Pago no devolvio referencia de operacion");
+            MercadoPagoPaymentDetails details = MercadoPagoPaymentDetails.fromPayment(providerLookup);
+            if (details == null) {
+                return ignored("Mercado Pago no devolvio el id del pago");
+            }
+            operation = paymentService.applyMercadoPagoPayment(target.operationId(), status, rawEvent, details);
         }
 
         Map<String, Object> body = new LinkedHashMap<>();
@@ -115,11 +122,15 @@ public class MercadoPagoWebhookController {
     }
 
     /**
-     * Valida x-signature si hay secreto configurado. El estado nunca sale del payload sino de la API de Mercado Pago,
-     * asi que sin secreto (p. ej. tokens de apps propias de cada profesor) el webhook se procesa igual de forma segura.
+     * Valida x-signature. En produccion es obligatoria: sin secreto configurado se rechaza todo (Mercado Pago reintenta).
+     * En desarrollo, sin secreto, se procesa igual porque el estado sale siempre de la API de Mercado Pago.
      */
     private void validateSignature(HttpHeaders headers, Map<String, String> queryParams, String dataId) {
         if (webhookSecret == null || webhookSecret.isBlank()) {
+            if (signatureRequired) {
+                log.error("Webhook Mercado Pago rechazado: falta configurar MERCADOPAGO_WEBHOOK_SECRET");
+                throw new IllegalStateException("Webhook Mercado Pago sin secreto configurado");
+            }
             return;
         }
 

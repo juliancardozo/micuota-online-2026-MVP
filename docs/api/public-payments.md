@@ -5,8 +5,11 @@ Los endpoints publicos permiten que el alumno o paciente vea y complete un pago 
 ## Ver pago
 
 ```http
-GET /api/public/payments/{operationId}
+GET /api/public/payments/{publicToken}
 ```
+
+`publicToken` es el código opaco que devuelve la API al crear el cobro. Con el número de cobro responde 400:
+así nadie puede recorrer cobros ajenos.
 
 Respuesta:
 
@@ -31,7 +34,7 @@ Respuesta:
 El frontend usa:
 
 ```text
-/pago.html?operationId={id}
+/pago.html?c={publicToken}
 ```
 
 ## Recomendaciones

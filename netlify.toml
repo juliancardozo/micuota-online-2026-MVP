@@ -1,5 +1,7 @@
 [build]
-  publish = "."
+  # Solo se publica dist/: la lista de archivos publicos esta en tools/build_public.py.
+  command = "python3 tools/build_public.py"
+  publish = "dist"
 
 [[headers]]
   for = "/*"
@@ -9,7 +11,7 @@
     X-Frame-Options = "SAMEORIGIN"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(), camera=(), microphone=(), payment=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' http://localhost:8080 https:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://micuota-api.onrender.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
 
 [[redirects]]
   from = "/"
@@ -32,10 +34,10 @@
   to = "/profesor.html"
   status = 302
 
-# Link corto de pago: micuota.online/p/123 -> pagina publica de pago
+# Link corto de pago: micuota.online/p/<codigo del cobro> -> pagina publica de pago
 [[redirects]]
   from = "/p/:id"
-  to = "/pago.html?operationId=:id"
+  to = "/pago.html?c=:id"
   status = 302
 
 [[redirects]]

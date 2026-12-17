@@ -12,7 +12,7 @@ import org.springframework.web.filter.CorsFilter;
 @Configuration
 public class CorsConfig {
 
-    @Value("${app.cors.allowed-origin-patterns:http://localhost:*,http://127.0.0.1:*,http://[::1]:*,https://micuota.online,https://www.micuota.online,https://*.netlify.app}")
+    @Value("${app.cors.allowed-origin-patterns:http://localhost:*,http://127.0.0.1:*,http://[::1]:*,https://micuota.online,https://www.micuota.online,https://micuota.netlify.app,https://deploy-preview-*--micuota.netlify.app}")
     private String allowedOriginPatterns;
 
     @Bean

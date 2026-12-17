@@ -46,7 +46,7 @@ public class PaymentNotificationService {
 
             mailSender.send(mime);
         } catch (Exception ex) {
-            log.warn("No se pudo enviar mail de pago a {}: {}", payerEmail, ex.getMessage());
+            log.warn("No se pudo enviar mail de pago operationId={}: {}", operation.getId(), ex.getClass().getSimpleName());
         }
     }
 
@@ -66,7 +66,7 @@ public class PaymentNotificationService {
 
           mailSender.send(mime);
         } catch (Exception ex) {
-          log.warn("No se pudo enviar recordatorio de cobro a {}: {}", payerEmail, ex.getMessage());
+          log.warn("No se pudo enviar recordatorio operationId={}: {}", operation.getId(), ex.getClass().getSimpleName());
         }
       }
 
@@ -151,7 +151,7 @@ public class PaymentNotificationService {
     }
 
     private String publicLink(PaymentOperation operation) {
-        return frontendBaseUrl + "/pago.html?operationId=" + operation.getId();
+        return frontendBaseUrl + "/pago.html?c=" + operation.getPublicToken();
     }
 
     private String buildReminderTemplate(String teacherName, PaymentOperation operation, String body) {

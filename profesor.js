@@ -91,7 +91,7 @@
     const who = firstName(personName(p));
     const hi = who && p.studentUserId ? `¡Hola ${who}!` : "¡Hola!";
     const amount = money(p.amount, p.currency);
-    const link = payLink(p.id);
+    const link = payLink(p);
     const me = firstName(state.me && state.me.fullName);
     const concept = p.description || "el pago";
     if (kind === "reminder") {
@@ -325,7 +325,7 @@
     }
     const st = statusOf(p);
     const person = personName(p);
-    const link = payLink(p.id);
+    const link = payLink(p);
     const statusCopy = {
       paid: paidByHand(p)
         ? `Lo marcaste como pagado ${relativeDays(p.paidAt || p.updatedAt)}, por ${methodLabel(p.paidMethod)}.${p.paidNote ? ` Nota: ${p.paidNote}` : ""}`
@@ -370,7 +370,9 @@
           ${st.key === "paid" && p.paidMethod ? `<dt>Pagó con</dt><dd>${esc(methodLabel(p.paidMethod).replace(/^./, (c) => c.toUpperCase()))}</dd>` : ""}
           <dt>Creado</dt><dd>${esc(shortDate(p.createdAt))}</dd>
           ${p.dueAt && st.owes ? `<dt>Vence</dt><dd>${esc(shortDate(p.dueAt))}</dd>` : ""}
-          ${p.netAmountForTeacher != null && st.key === "paid" && !paidByHand(p) && Number(p.netAmountForTeacher) !== Number(p.amount) ? `<dt>Te queda</dt><dd>${esc(money(p.netAmountForTeacher, p.currency))}<br><span class="small muted" style="font-weight:400">después de la comisión de MiCuota</span></dd>` : ""}
+          ${st.key === "paid" && !paidByHand(p) && p.mpNetReceivedAmount != null ? `<dt>Te queda</dt><dd>${esc(money(p.mpNetReceivedAmount, p.currency))}<br><span class="small muted" style="font-weight:400">después de las comisiones de Mercado Pago y MiCuota</span></dd>` : ""}
+          ${Number(p.mpRefundedAmount) > 0 ? `<dt>Devuelto</dt><dd>${esc(money(p.mpRefundedAmount, p.currency))}</dd>` : ""}
+          ${reviewReason(p) ? `<dt>A revisar</dt><dd>${esc(reviewReason(p))}</dd>` : ""}
           <dt>Número</dt><dd>#${p.id}</dd>
         </dl>
       </div>
@@ -493,7 +495,7 @@
               <div class="prefix-group grow"><span class="prefix" id="cur-prefix">$</span><input class="input input-money" id="amount" inputmode="decimal" autocomplete="off" placeholder="0" value="${last.amount ? esc(String(last.amount).replace(".", ",")) : ""}" aria-describedby="amount-hint" /></div>
               <label class="sr-only" for="currency">Moneda</label>
               <select class="select" id="currency" style="width:auto;min-width:104px">
-                ${["UYU", "USD", "ARS"].map((c) => `<option value="${c}" ${(last.currency || "UYU") === c ? "selected" : ""}>${c}</option>`).join("")}
+                ${last.currency ? "" : '<option value="" selected>Moneda</option>'}${["ARS", "UYU", "USD"].map((c) => `<option value="${c}" ${last.currency === c ? "selected" : ""}>${c}</option>`).join("")}
               </select>
             </div>
             <p class="hint" id="amount-hint">Lo que paga tu cliente. Sin puntos, por ejemplo 1500.</p>
@@ -519,7 +521,7 @@
       if (e.target.name === "person") newPerson.hidden = e.target.value !== "new";
       if (e.target.id === "currency") document.getElementById("cur-prefix").textContent = e.target.value === "USD" ? "US$" : "$";
     });
-    document.getElementById("cur-prefix").textContent = (last.currency || "UYU") === "USD" ? "US$" : "$";
+    document.getElementById("cur-prefix").textContent = last.currency === "USD" ? "US$" : "$";
     const filter = document.getElementById("person-filter");
     if (filter) filter.addEventListener("input", () => {
       const q = filter.value.toLowerCase();
@@ -546,6 +548,29 @@
     return Array.from(bytes, (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 24) + "A1!";
   }
 
+  const REVIEW_REASONS = {
+    AMOUNT_MISMATCH: "Llegó un pago por otro importe. No lo dimos por cobrado.",
+    CURRENCY_MISMATCH: "Llegó un pago en otra moneda. No lo dimos por cobrado.",
+    COLLECTOR_MISMATCH: "El pago entró en otra cuenta de Mercado Pago. No lo dimos por cobrado.",
+    DUPLICATE_PAYMENT: "Parece que tu cliente pagó dos veces. Revisalo en Mercado Pago y devolvele una.",
+    PARTIAL_REFUND: "Se devolvió una parte del pago.",
+    REFUNDED: "El pago fue devuelto.",
+    CHARGED_BACK: "Tu cliente desconoció el pago (contracargo). Respondelo desde Mercado Pago."
+  };
+  function reviewReason(p) { return REVIEW_REASONS[String(p.reconciliationDetail || "").split(":")[0]] || ""; }
+
+  // Si el servidor tardo y hay que reintentar, el mismo cobro viaja con la misma clave y no se duplica. Se guarda para
+  // que sirva aunque se recargue la pagina; al crearse el cobro, o si cambia un dato, la clave es otra.
+  function chargeKey(path, charge) {
+    const fingerprint = JSON.stringify([path, charge, state.me && state.me.userId]);
+    let pending = store.getJson("micuota.pendingCharge", null);
+    if (!pending || pending.fingerprint !== fingerprint || Date.now() - pending.at > 86400000) {
+      pending = { fingerprint, at: Date.now(), key: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("") };
+      store.setJson("micuota.pendingCharge", pending);
+    }
+    return pending.key;
+  }
+
   async function submitNew(e) {
     e.preventDefault();
     const err = document.getElementById("new-error");
@@ -569,6 +594,7 @@
     const amount = parseAmount(amountInput.value);
     if (!(amount > 0)) return fail("Escribí el monto, por ejemplo 1500.", amountInput);
     const currency = document.getElementById("currency").value;
+    if (!currency) return fail("Elegí la moneda.", document.getElementById("currency"));
     const flow = (view.querySelector('input[name="flow"]:checked') || {}).value || "ONE_TIME";
 
     const btn = document.getElementById("new-submit");
@@ -585,11 +611,10 @@
         if (npPhone.value.trim()) { state.phones[student.id] = npPhone.value.trim(); saveLocal(); }
       }
       const path = flow === "SUBSCRIPTION" ? "/api/backoffice/payments/subscriptions" : "/api/backoffice/payments/one-time";
-      const op = await api(path, {
-        method: "POST",
-        // Con Mercado Pago conectado el link cobra por ahi (y muestra las otras formas); si no, es un cobro manual.
-        body: { provider: mpConnected() ? "MERCADOPAGO" : "MANUAL", description: concept.value.trim(), amount, currency, payerEmail: student.email, studentUserId: student.id }
-      });
+      // Con Mercado Pago conectado el link cobra por ahi (y muestra las otras formas); si no, es un cobro manual.
+      const charge = { provider: mpConnected() ? "MERCADOPAGO" : "MANUAL", description: concept.value.trim(), amount, currency, payerEmail: student.email, studentUserId: student.id };
+      const op = await api(path, { method: "POST", headers: { "Idempotency-Key": chargeKey(path, charge) }, body: charge });
+      store.setJson("micuota.pendingCharge", null);
       store.setJson("micuota.lastCharge", { description: concept.value.trim(), amount, currency, flow });
       state.payments.unshift(op);
       state.lastCreated = op.id;
@@ -624,7 +649,7 @@
           <button type="button" class="btn" data-action="qr" data-id="${p.id}">${icons.qr} Mostrar QR</button>
         </div>
         ${navigator.share ? `<button type="button" class="btn btn-ghost btn-block" style="margin-top:8px" data-action="native-share" data-id="${p.id}">${icons.share} Compartir por otra app</button>` : ""}
-        <a class="btn btn-ghost btn-block" style="margin-top:8px" href="${esc(payLink(p.id))}" target="_blank" rel="noopener">${icons.eye} Ver lo que ve tu cliente</a>
+        <a class="btn btn-ghost btn-block" style="margin-top:8px" href="${esc(payLink(p))}" target="_blank" rel="noopener">${icons.eye} Ver lo que ve tu cliente</a>
       </div>
       <div class="notice notice-info" style="margin-top:14px">${icons.bell}<p>${p.recurringChargeId
         ? `Este es el cobro de este mes. <strong>Cada mes, el día ${(recurringOf(p) || {}).dayOfMonth || new Date().getDate()}</strong>, le mandamos el nuevo por email. Cuando te pague, tocá «Ya me pagó».`
@@ -969,7 +994,7 @@
   /* ---------------- QR ---------------- */
   const qrDialog = document.getElementById("qr-dialog");
   function openQr(p) {
-    const link = payLink(p.id);
+    const link = payLink(p);
     document.getElementById("qr-box").innerHTML = qrSvg(link, `Código QR para pagar ${p.description}`) || `<p class="muted">No se pudo generar el QR.</p>`;
     document.getElementById("qr-link").textContent = link;
     document.getElementById("qr-copy").textContent = `${p.description} · ${money(p.amount, p.currency)}. Tu cliente lo escanea con la cámara del celular y paga.`;
@@ -988,7 +1013,7 @@
     switch (action) {
       case "shared": if (p) markShared(p.id); break; // el link abre WhatsApp normalmente
       case "copy": {
-        const ok = await copy(payLink(el.dataset.id));
+        const ok = await copy(payLink(paymentById(el.dataset.id)));
         if (ok) markShared(el.dataset.id);
         toast(ok ? "Link copiado. Pegalo donde quieras." : "No se pudo copiar el link.", !ok);
         break;

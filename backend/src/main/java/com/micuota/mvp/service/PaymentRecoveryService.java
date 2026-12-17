@@ -2,6 +2,7 @@ package com.micuota.mvp.service;
 
 import com.micuota.mvp.domain.OperationStatus;
 import com.micuota.mvp.domain.PaymentProviderType;
+import com.micuota.mvp.domain.PaidMethod;
 import com.micuota.mvp.domain.PaymentOperation;
 import com.micuota.mvp.repository.PaymentOperationRepository;
 import com.micuota.mvp.repository.TeacherProfileRepository;
@@ -117,8 +118,13 @@ public class PaymentRecoveryService {
         }
     }
 
+    // Devoluciones, contracargos y pagos en revision los resuelve una persona: no se le reclama al cliente.
+    private static boolean skipsReminders(PaymentOperation operation) {
+        return operation.getStatus() == OperationStatus.SUCCESS || operation.getReconciliationDetail() != null;
+    }
+
     private boolean applyDunningAttempt(PaymentOperation operation, OffsetDateTime now) {
-        if (operation.getStatus() == OperationStatus.SUCCESS) {
+        if (skipsReminders(operation)) {
             return false;
         }
 
@@ -146,7 +152,7 @@ public class PaymentRecoveryService {
     }
 
     private boolean applyOverdueRecovery(PaymentOperation operation, OffsetDateTime now) {
-        if (operation.getStatus() == OperationStatus.SUCCESS) {
+        if (skipsReminders(operation)) {
             return false;
         }
 
@@ -235,7 +241,14 @@ public class PaymentRecoveryService {
     }
 
     private boolean isMismatch(PaymentOperation operation, OffsetDateTime now) {
+        if (operation.getReconciliationDetail() != null) {
+            return true;
+        }
         if (operation.getStatus() == OperationStatus.SUCCESS) {
+            // Figura pagado por Mercado Pago pero ningun pago verificado lo respalda.
+            if (operation.getPaidMethod() == PaidMethod.MERCADOPAGO && isBlank(operation.getMpPaymentId())) {
+                return true;
+            }
             return isBlank(operation.getProviderReference()) || isBlank(operation.getCheckoutUrl());
         }
 

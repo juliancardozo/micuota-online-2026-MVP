@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
     @EntityGraph(attributePaths = "tenant")
+    Optional<User> findWithTenantById(Long id);
+    @EntityGraph(attributePaths = "tenant")
     List<User> findAllByEmailOrderByIdAsc(String email);
     Optional<User> findByTenantIdAndEmail(Long tenantId, String email);
     List<User> findByTenantIdOrderByFullNameAsc(Long tenantId);

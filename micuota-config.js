@@ -1,6 +1,8 @@
 (function () {
   const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-  const apiBaseParam = new URLSearchParams(window.location.search).get("apiBase");
+  // ?apiBase= solo vale en localhost: en el sitio publico un link armado podria mandar la sesion a otro servidor.
+  const apiBaseParam = isLocalhost ? new URLSearchParams(window.location.search).get("apiBase") : null;
+  if (!isLocalhost) localStorage.removeItem("micuota.apiBase");
   if (apiBaseParam === "clear") {
     localStorage.removeItem("micuota.apiBase");
   } else if (apiBaseParam) {
@@ -12,11 +14,10 @@
     (apiBaseParam && apiBaseParam !== "clear" ? apiBaseParam : "") ||
     localStorage.getItem("micuota.apiBase") ||
     document.querySelector('meta[name="micuota-api-base"]')?.getAttribute("content");
-  // Produccion y localhost usan por ahora el backend de pruebas desplegado (CORS permite http://localhost:* y *.netlify.app):
-  // micuota-online-2026-backend (render.yaml) todavia no esta creado en Render. Cuando exista, volver a apuntar PRODUCTION_API_BASE ahi.
+  // Servicio micuota-api de Render (render.yaml). Si cambia, cambiar tambien chatbot.js, session-telemetry.js y la CSP de netlify.toml.
   // Para usar un backend local: abri cualquier pagina con ?apiBase=http://localhost:8080 (se recuerda; ?apiBase=clear lo borra).
-  const PRODUCTION_API_BASE = "https://micuota-backend-dev.onrender.com";
-  const LOCAL_DEV_API_BASE = "https://micuota-backend-dev.onrender.com";
+  const PRODUCTION_API_BASE = "https://micuota-api.onrender.com";
+  const LOCAL_DEV_API_BASE = "https://micuota-api.onrender.com";
   const defaultApiBase = isLocalhost ? LOCAL_DEV_API_BASE : PRODUCTION_API_BASE;
   const apiBase = (configuredApiBase || defaultApiBase).replace(/\/$/, "");
 
@@ -45,7 +46,7 @@
   async function request(path, options = {}) {
     if (!apiBase) {
       throw new Error(
-        "Backend de produccion no configurado. Abre esta pagina con ?apiBase=https://tu-backend o configura micuota.apiBase."
+        "Backend no configurado. En localhost abri esta pagina con ?apiBase=http://localhost:8080."
       );
     }
 

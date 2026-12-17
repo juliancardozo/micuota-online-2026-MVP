@@ -99,7 +99,7 @@ class RecurringChargeServiceTest {
 
     @Test
     void createsThisMonthsChargeAndSchedulesNextMonth() {
-        PaymentOperation first = service.createFromBackoffice(tenant.getId(), professional.getId(), UserRole.TEACHER, request());
+        PaymentOperation first = service.createFromBackoffice(tenant.getId(), professional.getId(), UserRole.TEACHER, request(), null);
 
         assertThat(first.getProvider()).isEqualTo(PaymentProviderType.MANUAL);
         assertThat(first.getRecurringChargeId()).isNotNull();
@@ -112,7 +112,7 @@ class RecurringChargeServiceTest {
 
     @Test
     void generatesTheNextChargeWhenDueAndStopsWhenAsked() {
-        PaymentOperation first = service.createFromBackoffice(tenant.getId(), professional.getId(), UserRole.TEACHER, request());
+        PaymentOperation first = service.createFromBackoffice(tenant.getId(), professional.getId(), UserRole.TEACHER, request(), null);
         RecurringCharge charge = recurringChargeRepository.findById(first.getRecurringChargeId()).orElseThrow();
         charge.setNextRunAt(OffsetDateTime.now().minusMinutes(1));
         recurringChargeRepository.save(charge);
@@ -139,7 +139,7 @@ class RecurringChargeServiceTest {
 
     @Test
     void othersCannotStopTheCharge() {
-        PaymentOperation first = service.createFromBackoffice(tenant.getId(), professional.getId(), UserRole.TEACHER, request());
+        PaymentOperation first = service.createFromBackoffice(tenant.getId(), professional.getId(), UserRole.TEACHER, request(), null);
         User stranger = user("otro-" + System.nanoTime() + "@example.com", UserRole.TEACHER);
         TeacherProfile profile = new TeacherProfile();
         profile.setUser(stranger);

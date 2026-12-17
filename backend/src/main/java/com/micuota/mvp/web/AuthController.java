@@ -161,7 +161,7 @@ public class AuthController {
     public AuthMeResponse me(@RequestHeader("X-Auth-Token") String token) {
         AuthSessionService.SessionContext session = authSessionService.requireSession(token);
         sessionActivityService.touchSession(token, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
-        User user = userRepository.findById(session.userId())
+        User user = userRepository.findWithTenantById(session.userId())
             .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado para sesion"));
 
         return new AuthMeResponse(

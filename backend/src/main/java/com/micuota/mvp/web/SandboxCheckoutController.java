@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
 
 @RestController
 @RequestMapping("/sandbox")
@@ -61,10 +62,10 @@ public class SandboxCheckoutController {
             .orElse(null);
 
         if (operation == null) {
-            return ResponseEntity.status(404).body(renderNotFound(provider, providerReference));
+            return ResponseEntity.status(404).body(renderNotFound(HtmlUtils.htmlEscape(provider), HtmlUtils.htmlEscape(providerReference)));
         }
 
-        return ResponseEntity.ok(renderCheckout(provider, providerReference, operation));
+        return ResponseEntity.ok(renderCheckout(HtmlUtils.htmlEscape(provider), providerReference, operation));
     }
 
     private String renderNotFound(String provider, String providerReference) {
@@ -94,8 +95,8 @@ public class SandboxCheckoutController {
     }
 
     private String renderCheckout(String provider, String providerReference, PaymentOperation operation) {
-        String operationUrl = "/api/public/payments/" + operation.getId();
-        String appPaymentUrl = "/pago.html?operationId=" + operation.getId();
+        String operationUrl = "/api/public/payments/" + operation.getPublicToken();
+        String appPaymentUrl = "/pago.html?c=" + operation.getPublicToken();
         String simulateUrl = "/sandbox/" + provider + "/checkout/" + providerReference + "/simulate?status=";
         String successHookUrl = simulateUrl + "SUCCESS";
         String pendingHookUrl = simulateUrl + "PENDING";
@@ -179,8 +180,8 @@ public class SandboxCheckoutController {
             provider,
             providerReference,
             operation.getId(),
-            operation.getDescription(),
-            operation.getCurrency(),
+            HtmlUtils.htmlEscape(operation.getDescription()),
+            HtmlUtils.htmlEscape(operation.getCurrency()),
             operation.getAmount(),
             operation.getStatus(),
             successHookUrl,

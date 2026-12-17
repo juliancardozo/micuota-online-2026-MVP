@@ -101,12 +101,12 @@ class ManualPaymentFlowTest {
         PaymentOperation operation = createManual();
 
         assertThat(operation.getProvider()).isEqualTo(PaymentProviderType.MANUAL);
-        assertThat(operation.getCheckoutUrl()).isEqualTo("https://micuota.test/pago.html?operationId=" + operation.getId());
+        assertThat(operation.getCheckoutUrl()).isEqualTo("https://micuota.test/pago.html?c=" + operation.getPublicToken());
         assertThat(operation.getProcessingFeeAmount()).isEqualByComparingTo("0");
         assertThat(operation.getNetAmountForTeacher()).isEqualByComparingTo("2000");
         assertThat(operation.getMarketplaceFeeAmount()).isNull();
 
-        PaymentPublicView publicView = paymentService.getPublicView(operation.getId());
+        PaymentPublicView publicView = paymentService.getPublicView(operation.getPublicToken());
         assertThat(publicView.checkoutUrl()).isNull();
         assertThat(publicView.transferAccountNumber()).isEqualTo("001234567-00001");
     }
@@ -129,7 +129,7 @@ class ManualPaymentFlowTest {
         assertThat(paid.getPaidNote()).isEqualTo("En mano");
         assertThat(paymentEventRepository.findTop50ByOperationIdOrderByCreatedAtDesc(operation.getId()))
             .anySatisfy(event -> assertThat(event.getEventType()).isEqualTo(PaymentEventType.PAYMENT_STATUS_CHANGED));
-        assertThat(paymentService.getPublicView(operation.getId()).paidMethod()).isEqualTo(PaidMethod.CASH);
+        assertThat(paymentService.getPublicView(operation.getPublicToken()).paidMethod()).isEqualTo(PaidMethod.CASH);
 
         assertThatThrownBy(() -> paymentService.markPaidFromBackoffice(tenant.getId(), professional.getId(), UserRole.TEACHER,
             operation.getId(), new MarkPaymentPaidRequest(PaidMethod.TRANSFER, null)))

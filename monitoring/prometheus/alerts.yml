@@ -1,0 +1,17 @@
+groups:
+  - name: micuota
+    rules:
+      - alert: ApiCaida
+        expr: up{job="micuota-backend"} == 0
+        for: 2m
+      - alert: WebhookConErrores
+        expr: sum(increase(http_server_requests_seconds_count{uri="/api/callbacks/mercadopago", status=~"[45].."}[15m])) > 0
+        annotations:
+          summary: Firma invalida, secreto mal configurado o Mercado Pago no responde. Los pagos no se acreditan.
+      - alert: CobrosSinConciliar
+        expr: micuota_payments_mismatch > 0
+        annotations:
+          summary: Hay cobros para revisar a mano (importe, moneda, cuenta, pago duplicado, devolucion o contracargo).
+      - alert: ConexionesAgotadas
+        expr: hikaricp_connections_pending > 0
+        for: 1m

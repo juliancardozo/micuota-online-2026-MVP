@@ -3,6 +3,7 @@ package com.micuota.mvp.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -11,6 +12,9 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 @Service
 public class MercadoPagoService {
+
+    // Sin limite, un Mercado Pago lento retiene la conexion a la base del pedido que espera.
+    private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
@@ -42,7 +46,7 @@ public class MercadoPagoService {
                 .bodyValue(payload)
                 .retrieve()
                 .bodyToMono(String.class)
-                .block();
+                .block(TIMEOUT);
             return parse(raw);
         } catch (WebClientResponseException exception) {
             throw new IllegalStateException(
@@ -74,7 +78,7 @@ public class MercadoPagoService {
                 .accept(MediaType.APPLICATION_JSON)
                 .retrieve()
                 .bodyToMono(String.class)
-                .block();
+                .block(TIMEOUT);
             return parse(raw);
         } catch (WebClientResponseException exception) {
             throw new IllegalStateException(
@@ -96,7 +100,7 @@ public class MercadoPagoService {
                 .bodyValue(payload)
                 .retrieve()
                 .bodyToMono(String.class)
-                .block();
+                .block(TIMEOUT);
             return parse(raw);
         } catch (WebClientResponseException exception) {
             throw new IllegalStateException(

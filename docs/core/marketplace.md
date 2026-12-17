@@ -28,7 +28,7 @@ pegando su Access Token a mano (sin comision). Con el OAuth activo ya no se acep
 - `takeRateBps` del tenant (por defecto 350 = 3,5 %) sobre el monto del cobro.
 - Mas `advancedDunningFeeBps` (por defecto 120 = 1,2 %) si el tenant tiene la recuperacion automatica activa.
 - Se envia como `marketplace_fee` solo en pagos unicos (`/checkout/preferences`) de profesionales conectados por OAuth.
-  Las suscripciones (`/preapproval`) no admiten `marketplace_fee`.
+  Las suscripciones (`/preapproval`) no admiten `marketplace_fee`: no se cobra comisión ni se descuenta del neto.
 - Lo pedido queda en `payment_operations.marketplace_fee_amount`.
 
 El administrador ve y edita las tasas por tenant en `admin.html#cuentas`
@@ -72,7 +72,7 @@ el cliente elige su banco en la página de pago, entra con sus credenciales (que
 guardarse ni registrarse), elige su cuenta y confirma una transferencia a la cuenta del profesional por el monto
 del cobro. Al confirmarse, el cobro queda pagado solo (`paid_method = TRANSFER`, sin comisión).
 
-Endpoints públicos bajo `/api/public/payments/{id}/bank`: `GET` (disponibilidad y bancos), `GET /providers/{code}/fields`,
+Endpoints públicos bajo `/api/public/payments/{publicToken}/bank`: `GET` (disponibilidad y bancos), `GET /providers/{code}/fields`,
 `POST /login`, `/challenge`, `/client`, `/transfer`, `/confirm`, `/cancel`. La sesión con el banco vive en memoria
 como máximo 5 minutos (lo que dura la clave de sesión en Prometeo) y se cierra al terminar; hay hasta 5 intentos de login por cobro cada 15 minutos.
 

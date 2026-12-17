@@ -46,6 +46,10 @@ public class SaasMetricsConfig {
             .description("Sesiones activas aproximadas en los ultimos 5 minutos")
             .register(meterRegistry);
 
+        Gauge.builder("micuota_payments_mismatch", paymentOperationRepository, repo -> repo.countByReconciliationStatus("MISMATCH"))
+            .description("Cobros que necesitan revision manual")
+            .register(meterRegistry);
+
         Gauge.builder("micuota_saas_revenue_success", paymentOperationRepository,
                 repo -> repo.findAll().stream()
                     .filter(payment -> payment.getStatus() == OperationStatus.SUCCESS)
