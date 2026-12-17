@@ -152,7 +152,10 @@ public class MercadoPagoGateway implements PaymentProviderGateway {
     }
 
     private String normalizeCurrency(String currency) {
-        return currency == null ? "UYU" : currency.trim().toUpperCase(Locale.ROOT);
+        if (currency == null || currency.isBlank()) {
+            throw new IllegalArgumentException("Falta la moneda del cobro");
+        }
+        return currency.trim().toUpperCase(Locale.ROOT);
     }
 
     private String firstNonBlank(String... values) {

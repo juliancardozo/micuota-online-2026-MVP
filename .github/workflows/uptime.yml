@@ -1,0 +1,23 @@
+name: Uptime
+
+# Smoke test de solo lectura contra el ambiente publico; si falla, GitHub avisa por mail.
+# Apagado hasta crear la variable de repositorio SMOKE_API_URL (y opcional SMOKE_SITE_URL).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: vars.SMOKE_API_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/smoke_public.sh "$API_URL" "$SITE_URL"
+        env:
+          API_URL: ${{ vars.SMOKE_API_URL }}
+          SITE_URL: ${{ vars.SMOKE_SITE_URL }}

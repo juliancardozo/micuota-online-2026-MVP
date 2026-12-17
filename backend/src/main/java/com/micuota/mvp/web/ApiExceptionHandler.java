@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import io.swagger.v3.oas.annotations.Hidden;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -20,6 +21,15 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(Map.of(
             "timestamp", OffsetDateTime.now().toString(),
             "error", exception.getMessage()
+        ));
+    }
+
+    // Dos pedidos iguales a la vez: el indice unico dejo pasar uno. Reintentar devuelve el que quedo.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleConflict(DataIntegrityViolationException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+            "timestamp", OffsetDateTime.now().toString(),
+            "error", "Ese pedido ya se esta procesando. Espera unos segundos e intenta de nuevo."
         ));
     }
 

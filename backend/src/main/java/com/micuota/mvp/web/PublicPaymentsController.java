@@ -24,13 +24,13 @@ public class PublicPaymentsController {
         this.paymentService = paymentService;
     }
 
-    @GetMapping("/{operationId}")
+    @GetMapping("/{publicToken}")
     @Operation(summary = "Detalle publico de pago", description = "Obtiene una vista publica de la operacion para renderizar pago.html.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Operacion encontrada"),
         @ApiResponse(responseCode = "400", description = "Operacion inexistente", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     })
-    public PaymentPublicView getPaymentForClient(@PathVariable Long operationId) {
-        return paymentService.getPublicView(operationId);
+    public PaymentPublicView getPaymentForClient(@PathVariable String publicToken) {
+        return paymentService.getPublicView(publicToken);
     }
 }

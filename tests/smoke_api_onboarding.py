@@ -176,8 +176,8 @@ def main() -> int:
         },
         "links": {
             "backoffice": reg.get("backofficeUrl"),
-            "pagoUnicaVez": f"/pago.html?operationId={one['id']}",
-            "pagoSuscripcion": f"/pago.html?operationId={sub['id']}",
+            "pagoUnicaVez": f"/pago.html?c={one['publicToken']}",
+            "pagoSuscripcion": f"/pago.html?c={sub['publicToken']}",
         },
         "credentials": {
             "admin": {"email": admin_email, "password": admin_pass},

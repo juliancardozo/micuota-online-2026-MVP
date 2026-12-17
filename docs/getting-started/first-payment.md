@@ -57,7 +57,7 @@ Respuesta simplificada:
 ## 4. Abrir experiencia del alumno
 
 ```text
-http://localhost:5500/pago.html?operationId=123
+http://localhost:5500/pago.html?c=<publicToken>
 ```
 
 ## 5. Ver timeline

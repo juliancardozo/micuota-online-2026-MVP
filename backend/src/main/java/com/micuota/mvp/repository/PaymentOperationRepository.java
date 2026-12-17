@@ -6,7 +6,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -24,7 +23,9 @@ public interface PaymentOperationRepository extends JpaRepository<PaymentOperati
     List<PaymentOperation> findTop300ByStatusNotAndDueAtBeforeOrderByDueAtAsc(OperationStatus status, OffsetDateTime dueAt);
     Optional<PaymentOperation> findByProviderReference(String providerReference);
     Optional<PaymentOperation> findByExternalReference(String externalReference);
-    Optional<PaymentOperation> findFirstByRawResponseContainingOrderByCreatedAtDesc(String rawResponseFragment);
+    Optional<PaymentOperation> findByPublicToken(String publicToken);
+    long countByReconciliationStatus(String reconciliationStatus);
+    Optional<PaymentOperation> findByTeacherIdAndIdempotencyKey(Long teacherId, String idempotencyKey);
 
     // [tenantId, suma de marketplace_fee, cantidad de cobros] de los cobros con comision en el estado dado.
     @Query("""
@@ -39,18 +40,6 @@ public interface PaymentOperationRepository extends JpaRepository<PaymentOperati
     // Bloqueo de fila (SELECT ... FOR UPDATE) para serializar webhooks concurrentes sobre la misma operacion.
     // Debe ser la primera lectura de la fila dentro de la transaccion para que el estado leido sea el ya commiteado.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from PaymentOperation p where p.externalReference = :externalReference")
-    Optional<PaymentOperation> findByExternalReferenceForUpdate(@Param("externalReference") String externalReference);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from PaymentOperation p where p.providerReference = :providerReference")
-    Optional<PaymentOperation> findByProviderReferenceForUpdate(@Param("providerReference") String providerReference);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PaymentOperation p where p.id = :id")
     Optional<PaymentOperation> findByIdForUpdate(@Param("id") Long id);
-
-    // Solo ids (sin cargar la entidad) para poder bloquearla despues con findByIdForUpdate.
-    @Query("select p.id from PaymentOperation p where p.rawResponse like concat('%', :fragment, '%') order by p.createdAt desc")
-    List<Long> findIdsByRawResponseContaining(@Param("fragment") String fragment, Pageable pageable);
 }

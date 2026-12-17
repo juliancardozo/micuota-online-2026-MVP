@@ -172,7 +172,7 @@
       (function () {
         const { api, money, esc, initials, firstName, icons, copy, toast, humanError } = window.MC;
         const params = new URLSearchParams(location.search);
-        const operationId = (params.get("operationId") || "").trim();
+        const chargeToken = (params.get("c") || "").trim();
         // ?status= lo agrega el retorno desde Mercado Pago. Solo lo usamos como pista: la verdad la tiene la API.
         const returnedStatus = (params.get("status") || params.get("collection_status") || "").toUpperCase();
 
@@ -217,7 +217,7 @@
           $("payee-name").textContent = payee;
           document.querySelectorAll(".payee-ref").forEach((n) => { n.textContent = payee; });
           $("concept").textContent = d.description || "Pago";
-          $("amount").innerHTML = `${esc(amountText)}<span class="cur">${esc((d.currency || "UYU").toUpperCase())}</span>`;
+          $("amount").innerHTML = `${esc(amountText)}<span class="cur">${esc((d.currency || "").toUpperCase())}</span>`;
           const hasMercadoPago = Boolean(d.checkoutUrl);
           $("flow-copy").textContent = isMonthly
             ? "Cuota mensual: con tu autorización, Mercado Pago la cobra sola cada mes. La podés cancelar cuando quieras desde Mercado Pago."
@@ -308,7 +308,7 @@
         async function loadBank() {
           if (bank.session) return; // hay un pago en curso: no lo pisamos
           try {
-            bank.options = await api(`/api/public/payments/${encodeURIComponent(operationId)}/bank`, { auth: false, slowAfter: 60000 });
+            bank.options = await api(`/api/public/payments/${encodeURIComponent(chargeToken)}/bank`, { auth: false, slowAfter: 60000 });
           } catch (_e) { bank.options = null; }
           if (!bank.options || !bank.options.available) { $("bank-pay").hidden = true; return; }
           $("bank-pay").hidden = false;
@@ -318,7 +318,7 @@
         function bankBody(html) { $("bank-body").innerHTML = html; }
         const sandboxBadge = () => (bank.options && bank.options.sandbox ? '<span class="sandbox-badge">modo prueba</span>' : "");
         const cancelLink = '<button type="button" class="btn btn-ghost btn-block" data-bank="cancel" style="margin-top:8px">Cancelar</button>';
-        const bankUrl = (path) => `/api/public/payments/${encodeURIComponent(operationId)}/bank${path}`;
+        const bankUrl = (path) => `/api/public/payments/${encodeURIComponent(chargeToken)}/bank${path}`;
         const bankError = (error) => (error && error.network ? humanError(error) : (error && error.message) || "Algo salió mal. Probá de nuevo.");
 
         function bankIntro(message) {
@@ -429,7 +429,7 @@
             pollCount += 1;
             if (pollCount > 24) { clearInterval(pollTimer); pollTimer = null; return; } // ~2 minutos
             try {
-              const d = await api(`/api/public/payments/${encodeURIComponent(operationId)}`, { auth: false, slowAfter: 60000 });
+              const d = await api(`/api/public/payments/${encodeURIComponent(chargeToken)}`, { auth: false, slowAfter: 60000 });
               if (!isWaiting(d)) {
                 clearInterval(pollTimer); pollTimer = null;
                 render(d);
@@ -445,13 +445,13 @@
           .catch(() => {});
 
         async function load({ manual = false, silent = false } = {}) {
-          if (!/^\d+$/.test(operationId)) {
-            showError("Este link está incompleto", "Pedile a quien te lo mandó que te lo reenvíe. Tiene que terminar con un número, por ejemplo …pago.html?operationId=123.", false);
+          if (!/^[0-9a-f]{32}$/.test(chargeToken)) {
+            showError("Este link está incompleto", "Pedile a quien te lo mandó que te lo reenvíe y abrilo completo, sin cortar el final.", false);
             return;
           }
           if (!manual) show("view-loading");
           try {
-            const d = await api(`/api/public/payments/${encodeURIComponent(operationId)}`, { auth: false, retries: 2 });
+            const d = await api(`/api/public/payments/${encodeURIComponent(chargeToken)}`, { auth: false, retries: 2 });
             render(d, { fromReturn: Boolean(returnedStatus) });
             if (manual && !silent && isWaiting(d)) toast("Todavía no se confirmó. Te avisamos acá apenas pase.");
           } catch (error) {

@@ -1,22 +1,22 @@
 services:
   - type: web
     runtime: docker
-    name: micuota-online-2026-backend
+    name: micuota-api
     repo: https://github.com/juliancardozo/micuota-online-2026-MVP
-    region: oregon
+    region: virginia
     plan: free
     branch: main
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    healthCheckPath: /actuator/health
-    autoDeployTrigger: commit
+    # Liveness no mira la base: reiniciar no arregla una base caida. Para monitorear, /actuator/health/readiness.
+    healthCheckPath: /actuator/health/liveness
+    # Solo despliega si CI paso en ese commit.
+    autoDeployTrigger: checksPass
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
       - key: SERVER_PORT
         value: 10000
-      - key: MANAGEMENT_HEALTH_MAIL_ENABLED
-        value: false
       - key: DB_URL
         fromDatabase:
           name: micuota-postgres
@@ -30,11 +30,12 @@ services:
           name: micuota-postgres
           property: password
       - key: APP_BASE_URL
-        value: https://micuota-online-2026-backend.onrender.com
+        value: https://micuota-api.onrender.com
       - key: APP_FRONTEND_BASE_URL
-        value: https://micuota.netlify.app
+        value: https://micuota.online
+      # El demo crea usuarios con contraseña conocida: nunca en un ambiente publico.
       - key: APP_DEMO_SEED_ENABLED
-        value: true
+        value: false
       - key: APP_PAYMENTS_EXTERNAL_PROVIDERS_ENABLED
         value: false
       - key: APP_PAYMENTS_DEFAULT_PROVIDER
@@ -64,20 +65,17 @@ services:
         value: false
       - key: APP_AUTH_SESSION_SECRET
         generateValue: true
-      # Mails transaccionales via SMTP de Resend; MAIL_PASSWORD es la API key de Resend (re_...).
-      - key: MAIL_HOST
-        value: smtp.resend.com
-      - key: MAIL_PORT
-        value: 587
-      - key: MAIL_USERNAME
-        value: resend
-      - key: MAIL_PASSWORD
+      # Mails por la API HTTPS de Resend: Render bloquea los puertos SMTP en el plan gratis.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: APP_MAIL_OPS_ALERT
         sync: false
       - key: MAIL_FROM
         value: no-reply@micuota.online
 
 databases:
   - name: micuota-postgres
+    region: virginia
     databaseName: micuota
     user: micuota
     plan: free

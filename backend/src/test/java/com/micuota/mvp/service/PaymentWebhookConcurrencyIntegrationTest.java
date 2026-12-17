@@ -84,7 +84,8 @@ class PaymentWebhookConcurrencyIntegrationTest {
     @Test
     void concurrentIdenticalWebhooksProduceSingleStatusChange() throws Exception {
         PaymentOperation operation = paymentOperationRepository.save(newOperation("MC-concurrent"));
-        MercadoPagoPaymentDetails details = new MercadoPagoPaymentDetails("183995068253", new BigDecimal("6.09"), new BigDecimal("93.91"));
+        MercadoPagoPaymentDetails details = new MercadoPagoPaymentDetails("183995068253", new BigDecimal("6.09"),
+            new BigDecimal("93.91"), BigDecimal.ZERO, new BigDecimal("100"), "UYU", "1", BigDecimal.ZERO, OffsetDateTime.now(), "approved");
 
         ExecutorService executor = Executors.newFixedThreadPool(CONCURRENT_WEBHOOKS);
         CountDownLatch start = new CountDownLatch(1);
@@ -94,7 +95,7 @@ class PaymentWebhookConcurrencyIntegrationTest {
                 String rawEvent = "{\"source\":\"mercadopago_webhook\",\"delivery\":" + i + "}";
                 results.add(executor.submit(() -> {
                     start.await();
-                    return paymentService.updateStatusByExternalReference("MC-concurrent", OperationStatus.SUCCESS, rawEvent, details);
+                    return paymentService.applyMercadoPagoPayment(operation.getId(), OperationStatus.SUCCESS, rawEvent, details);
                 }));
             }
             start.countDown();

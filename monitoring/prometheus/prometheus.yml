@@ -7,3 +7,6 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["backend:8080"]
+
+rule_files:
+  - /etc/prometheus/alerts.yml

@@ -22,6 +22,9 @@ services:
       MAIL_FROM: no-reply@micuota.local
       APP_DEMO_SEED_ENABLED: "true"
       APP_CRM_API_KEY: micuota-crm-dev-key
+      APP_AUTH_SESSION_SECRET: ${APP_AUTH_SESSION_SECRET:-solo-local-no-usar-en-produccion}
+      # Solo local, para Prometheus. En produccion se expone nada mas que health.
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
       APP_CRM_DEFAULT_OWNER: ventas@micuota.online
       APP_PROMETEO_ENABLED: ${APP_PROMETEO_ENABLED:-true}
       APP_PROMETEO_SANDBOX: ${APP_PROMETEO_SANDBOX:-true}
@@ -113,6 +116,7 @@ services:
       - "9090:9090"
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
 
   grafana:

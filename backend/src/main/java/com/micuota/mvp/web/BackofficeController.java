@@ -134,26 +134,28 @@ public class BackofficeController {
     @Operation(summary = "Crear pago unico", description = "Crea una operacion ONE_TIME para el profesional autenticado.")
     public PaymentOperation createOneTimeFromBackoffice(
         @RequestHeader("X-Auth-Token") String token,
+        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
         @Valid @RequestBody CreateBackofficePaymentRequest request
     ) {
         AuthSessionService.SessionContext session = authSessionService.requireSession(token);
         requireTenantAdminOrTeacher(session);
-        return paymentService.createOneTimeForBackoffice(session.tenantId(), session.userId(), session.role(), request);
+        return paymentService.createOneTimeForBackoffice(session.tenantId(), session.userId(), session.role(), request, idempotencyKey);
     }
 
     @PostMapping("/payments/subscriptions")
     @Operation(summary = "Crear suscripcion", description = "Crea una operacion SUBSCRIPTION para el profesional autenticado.")
     public PaymentOperation createSubscriptionFromBackoffice(
         @RequestHeader("X-Auth-Token") String token,
+        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
         @Valid @RequestBody CreateBackofficePaymentRequest request
     ) {
         AuthSessionService.SessionContext session = authSessionService.requireSession(token);
         requireTenantAdminOrTeacher(session);
         // Sin Mercado Pago no hay suscripcion del procesador: MiCuota genera el cobro de cada mes.
         if (request.provider() == PaymentProviderType.MANUAL) {
-            return recurringChargeService.createFromBackoffice(session.tenantId(), session.userId(), session.role(), request);
+            return recurringChargeService.createFromBackoffice(session.tenantId(), session.userId(), session.role(), request, idempotencyKey);
         }
-        return paymentService.createSubscriptionForBackoffice(session.tenantId(), session.userId(), session.role(), request);
+        return paymentService.createSubscriptionForBackoffice(session.tenantId(), session.userId(), session.role(), request, idempotencyKey);
     }
 
     @GetMapping("/recurring-charges")

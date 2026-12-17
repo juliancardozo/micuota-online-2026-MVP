@@ -82,17 +82,17 @@ class PaymentServiceWebhookIdempotencyTest {
         operation.setRetryCount(0);
         operation.setReconciliationStatus("PENDING");
 
-        lenient().when(paymentOperationRepository.findByExternalReferenceForUpdate("MC-abc")).thenReturn(Optional.of(operation));
+        lenient().when(paymentOperationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(operation));
         lenient().when(paymentOperationRepository.save(any(PaymentOperation.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
     void duplicatedWebhookForSamePaymentRecordsStatusChangeOnlyOnce() {
-        MercadoPagoPaymentDetails details = new MercadoPagoPaymentDetails("183995068253", new BigDecimal("6.09"), new BigDecimal("93.91"));
+        MercadoPagoPaymentDetails details = payment("183995068253", new BigDecimal("6.09"), new BigDecimal("93.91"));
 
-        paymentService.updateStatusByExternalReference("MC-abc", OperationStatus.SUCCESS, "{\"source\":\"mercadopago_webhook\",\"n\":1}", details);
+        paymentService.applyMercadoPagoPayment(1L, OperationStatus.SUCCESS, "{\"source\":\"mercadopago_webhook\",\"n\":1}", details);
         String rawAfterFirst = operation.getRawResponse();
-        paymentService.updateStatusByExternalReference("MC-abc", OperationStatus.SUCCESS, "{\"source\":\"mercadopago_webhook\",\"n\":2}", details);
+        paymentService.applyMercadoPagoPayment(1L, OperationStatus.SUCCESS, "{\"source\":\"mercadopago_webhook\",\"n\":2}", details);
 
         verify(paymentEventService, times(1)).recordStatusChanged(eq(operation), eq(OperationStatus.CREATED), eq(OperationStatus.SUCCESS), anyString());
         verify(paymentEventService, times(2)).recordWebhookReceived(eq(operation), anyString());
@@ -103,26 +103,25 @@ class PaymentServiceWebhookIdempotencyTest {
 
     @Test
     void storesRealMercadoPagoPaymentIdFeeAndNetAmount() {
-        paymentService.updateStatusByExternalReference(
-            "MC-abc",
+        paymentService.applyMercadoPagoPayment(
+            1L,
             OperationStatus.SUCCESS,
             "{\"source\":\"mercadopago_webhook\"}",
-            new MercadoPagoPaymentDetails("183995068253", new BigDecimal("6.09"), new BigDecimal("93.91"))
+            payment("183995068253", new BigDecimal("6.09"), new BigDecimal("93.91"))
         );
 
         assertThat(operation.getMpPaymentId()).isEqualTo("183995068253");
         assertThat(operation.getMpFeeAmount()).isEqualByComparingTo("6.09");
         assertThat(operation.getMpNetReceivedAmount()).isEqualByComparingTo("93.91");
-        // Los campos calculados por bps se mantienen hasta la Fase 1.
         assertThat(operation.getNetAmountForTeacher()).isEqualByComparingTo("96.50");
     }
 
     @Test
     void differentRejectedPaymentDoesNotRevertApprovedOperation() {
-        paymentService.updateStatusByExternalReference("MC-abc", OperationStatus.SUCCESS, "{\"n\":1}",
-            new MercadoPagoPaymentDetails("111", new BigDecimal("6.09"), new BigDecimal("93.91")));
-        paymentService.updateStatusByExternalReference("MC-abc", OperationStatus.FAILURE, "{\"n\":2}",
-            new MercadoPagoPaymentDetails("222", BigDecimal.ZERO, BigDecimal.ZERO));
+        paymentService.applyMercadoPagoPayment(1L, OperationStatus.SUCCESS, "{\"n\":1}",
+            payment("111", new BigDecimal("6.09"), new BigDecimal("93.91")));
+        paymentService.applyMercadoPagoPayment(1L, OperationStatus.FAILURE, "{\"n\":2}",
+            payment("222", BigDecimal.ZERO, BigDecimal.ZERO));
 
         assertThat(operation.getStatus()).isEqualTo(OperationStatus.SUCCESS);
         assertThat(operation.getMpPaymentId()).isEqualTo("111");
@@ -153,5 +152,9 @@ class PaymentServiceWebhookIdempotencyTest {
         assertThat(details.paymentId()).isEqualTo("183995068253");
         assertThat(details.feeAmount()).isEqualByComparingTo("6.09");
         assertThat(details.netReceivedAmount()).isEqualByComparingTo("93.91");
+    }
+
+    private static MercadoPagoPaymentDetails payment(String id, BigDecimal fee, BigDecimal net) {
+        return new MercadoPagoPaymentDetails(id, fee, net, BigDecimal.ZERO, new BigDecimal("100"), "UYU", "1", BigDecimal.ZERO, null, null);
     }
 }

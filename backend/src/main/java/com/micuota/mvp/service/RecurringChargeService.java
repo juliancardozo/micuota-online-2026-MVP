@@ -47,7 +47,7 @@ public class RecurringChargeService {
 
     /** Da de alta el cobro mensual y crea ya el cobro de este mes, que es lo que devuelve. */
     @Transactional
-    public PaymentOperation createFromBackoffice(Long tenantId, Long userId, UserRole role, CreateBackofficePaymentRequest request) {
+    public PaymentOperation createFromBackoffice(Long tenantId, Long userId, UserRole role, CreateBackofficePaymentRequest request, String idempotencyKey) {
         CreateBackofficePaymentRequest firstCharge = new CreateBackofficePaymentRequest(
             PaymentProviderType.MANUAL,
             request.description(),
@@ -58,7 +58,11 @@ public class RecurringChargeService {
             request.courseId(),
             request.teacherUserId()
         );
-        PaymentOperation first = paymentService.createOneTimeForBackoffice(tenantId, userId, role, firstCharge);
+        PaymentOperation first = paymentService.createOneTimeForBackoffice(tenantId, userId, role, firstCharge, idempotencyKey);
+        if (first.getRecurringChargeId() != null) {
+            // Reintento del mismo pedido: la plantilla mensual ya existe.
+            return first;
+        }
 
         LocalDate today = LocalDate.now(ZONE);
         RecurringCharge charge = new RecurringCharge();

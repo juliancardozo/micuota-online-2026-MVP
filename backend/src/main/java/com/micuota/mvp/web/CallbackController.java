@@ -30,9 +30,9 @@ public class CallbackController {
     }
 
     @GetMapping({"/success", "/pending", "/failure", "/failed"})
-    @Operation(summary = "Retorno por operationId", description = "Redirige a la pagina de pago. No modifica el estado.")
-    public RedirectView returnByOperationId(@RequestParam Long operationId) {
-        return redirectToPayment(operationId);
+    @Operation(summary = "Retorno sin referencia", description = "Redirige a la pagina de pago sin identificar el cobro. No modifica el estado.")
+    public RedirectView returnWithoutReference() {
+        return redirectToPayment(null);
     }
 
     @GetMapping({"/success/by-reference", "/pending/by-reference", "/failure/by-reference", "/failed/by-reference"})
@@ -43,19 +43,19 @@ public class CallbackController {
         @RequestParam(required = false) String externalReference,
         @RequestParam(name = "external_reference", required = false) String mercadoPagoExternalReference
     ) {
-        Long operationId = paymentService.findOperationIdByCallbackReference(
+        String publicToken = paymentService.findPublicTokenByCallbackReference(
             firstNonBlank(providerReference, preferenceId),
             firstNonBlank(externalReference, mercadoPagoExternalReference)
         ).orElse(null);
-        return redirectToPayment(operationId);
+        return redirectToPayment(publicToken);
     }
 
-    private RedirectView redirectToPayment(Long operationId) {
+    private RedirectView redirectToPayment(String publicToken) {
         UriComponentsBuilder target = UriComponentsBuilder
             .fromUriString(frontendBaseUrl)
             .path("/pago.html");
-        if (operationId != null) {
-            target.queryParam("operationId", operationId);
+        if (publicToken != null) {
+            target.queryParam("c", publicToken);
         }
         RedirectView redirectView = new RedirectView(target.build().toUriString());
         redirectView.setExposeModelAttributes(false);

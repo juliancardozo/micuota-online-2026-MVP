@@ -21,6 +21,7 @@
     { "key": "courseId", "value": "" },
     { "key": "enrollmentId", "value": "" },
     { "key": "paymentOperationId", "value": "" },
+    { "key": "paymentPublicToken", "value": "" },
     { "key": "paymentProviderReference", "value": "" },
     { "key": "subscriptionOperationId", "value": "" },
     { "key": "subscriptionProviderReference", "value": "" },
@@ -348,6 +349,7 @@
                   "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
                   "const json = pm.response.json();",
                   "pm.collectionVariables.set('paymentOperationId', String(json.id));",
+                  "pm.collectionVariables.set('paymentPublicToken', json.publicToken);",
                   "pm.collectionVariables.set('paymentProviderReference', json.providerReference);",
                   "pm.collectionVariables.set('checkoutUrl', json.checkoutUrl);"
                 ]
@@ -445,9 +447,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/public/payments/{{paymentOperationId}}",
+              "raw": "{{baseUrl}}/api/public/payments/{{paymentPublicToken}}",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "public", "payments", "{{paymentOperationId}}"]
+              "path": ["api", "public", "payments", "{{paymentPublicToken}}"]
             }
           },
           "response": []

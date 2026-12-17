@@ -9,6 +9,7 @@ import com.micuota.mvp.domain.Course;
 import com.micuota.mvp.domain.PaymentFlowType;
 import com.micuota.mvp.domain.PaymentOperation;
 import com.micuota.mvp.domain.PaymentProviderType;
+import com.micuota.mvp.domain.ReconciliationIssue;
 import com.micuota.mvp.domain.TeacherProfile;
 import com.micuota.mvp.domain.Tenant;
 import com.micuota.mvp.domain.User;
@@ -27,11 +28,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +41,7 @@ public class PaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
     private static final ObjectMapper RAW_JSON = new ObjectMapper();
+    private static final List<String> SUPPORTED_CURRENCIES = List.of("ARS", "UYU", "USD");
 
     private final TeacherProfileRepository teacherProfileRepository;
     private final PaymentOperationRepository paymentOperationRepository;
@@ -85,12 +87,12 @@ public class PaymentService {
 
     @Transactional
     public PaymentOperation createOneTime(CreatePaymentRequest request) {
-        return createOperation(PaymentFlowType.ONE_TIME, request);
+        return createOperation(PaymentFlowType.ONE_TIME, request, null);
     }
 
     @Transactional
     public PaymentOperation createSubscription(CreatePaymentRequest request) {
-        return createOperation(PaymentFlowType.SUBSCRIPTION, request);
+        return createOperation(PaymentFlowType.SUBSCRIPTION, request, null);
     }
 
     @Transactional(readOnly = true)
@@ -98,10 +100,20 @@ public class PaymentService {
         return paymentOperationRepository.findTop20ByTeacherIdOrderByCreatedAtDesc(teacherId);
     }
 
+    /** Traduce el identificador opaco del link de pago al cobro. */
     @Transactional(readOnly = true)
-    public PaymentPublicView getPublicView(Long operationId) {
-        PaymentOperation operation = paymentOperationRepository.findById(operationId)
+    public Long operationIdByPublicToken(String publicToken) {
+        return requireByPublicToken(publicToken).getId();
+    }
+
+    private PaymentOperation requireByPublicToken(String publicToken) {
+        return paymentOperationRepository.findByPublicToken(publicToken)
             .orElseThrow(() -> new IllegalArgumentException("Operacion no encontrada"));
+    }
+
+    @Transactional(readOnly = true)
+    public PaymentPublicView getPublicView(String publicToken) {
+        PaymentOperation operation = requireByPublicToken(publicToken);
 
         TeacherProfile teacherProfile = teacherProfileRepository.findById(operation.getTeacherId())
             .orElseThrow(() -> new IllegalArgumentException("Perfil profesional no encontrado"));
@@ -271,14 +283,20 @@ public class PaymentService {
     }
 
     @Transactional
+    public PaymentOperation createOneTimeForBackoffice(Long tenantId, Long userId, UserRole role, CreateBackofficePaymentRequest request) {
+        return createOneTimeForBackoffice(tenantId, userId, role, request, null);
+    }
+
+    @Transactional
     public PaymentOperation createOneTimeForBackoffice(
         Long tenantId,
         Long userId,
         UserRole role,
-        CreateBackofficePaymentRequest request
+        CreateBackofficePaymentRequest request,
+        String idempotencyKey
     ) {
         Long teacherProfileId = resolveTeacherProfileIdForBackofficeWrite(tenantId, userId, role, request.teacherUserId());
-        return createOneTime(new CreatePaymentRequest(
+        return createOperation(PaymentFlowType.ONE_TIME, new CreatePaymentRequest(
             teacherProfileId,
             request.provider(),
             request.description(),
@@ -287,7 +305,7 @@ public class PaymentService {
             request.payerEmail(),
             request.studentUserId(),
             request.courseId()
-        ));
+        ), idempotencyKey);
     }
 
     @Transactional
@@ -306,14 +324,20 @@ public class PaymentService {
     }
 
     @Transactional
+    public PaymentOperation createSubscriptionForBackoffice(Long tenantId, Long userId, UserRole role, CreateBackofficePaymentRequest request) {
+        return createSubscriptionForBackoffice(tenantId, userId, role, request, null);
+    }
+
+    @Transactional
     public PaymentOperation createSubscriptionForBackoffice(
         Long tenantId,
         Long userId,
         UserRole role,
-        CreateBackofficePaymentRequest request
+        CreateBackofficePaymentRequest request,
+        String idempotencyKey
     ) {
         Long teacherProfileId = resolveTeacherProfileIdForBackofficeWrite(tenantId, userId, role, request.teacherUserId());
-        return createSubscription(new CreatePaymentRequest(
+        return createOperation(PaymentFlowType.SUBSCRIPTION, new CreatePaymentRequest(
             teacherProfileId,
             request.provider(),
             request.description(),
@@ -322,7 +346,7 @@ public class PaymentService {
             request.payerEmail(),
             request.studentUserId(),
             request.courseId()
-        ));
+        ), idempotencyKey);
     }
 
     @Transactional
@@ -337,127 +361,153 @@ public class PaymentService {
         return saved;
     }
 
-    @Transactional
-    public PaymentOperation updateStatusByProviderReference(String providerReference, OperationStatus status, String rawResponseEvent) {
-        return updateStatusByProviderReference(providerReference, status, rawResponseEvent, null);
-    }
-
-    @Transactional
-    public PaymentOperation updateStatusByProviderReference(
-        String providerReference,
-        OperationStatus status,
-        String rawResponseEvent,
-        MercadoPagoPaymentDetails paymentDetails
-    ) {
-        PaymentOperation operation = paymentOperationRepository.findByProviderReferenceForUpdate(providerReference)
-            .orElseThrow(() -> new IllegalArgumentException("Operacion no encontrada para providerReference: " + providerReference));
-        return applyProviderNotification(operation, status, rawResponseEvent, paymentDetails);
-    }
-
-    @Transactional
-    public PaymentOperation updateStatusByExternalReference(String externalReference, OperationStatus status, String rawResponseEvent) {
-        return updateStatusByExternalReference(externalReference, status, rawResponseEvent, null);
-    }
-
-    @Transactional
-    public PaymentOperation updateStatusByExternalReference(
-        String externalReference,
-        OperationStatus status,
-        String rawResponseEvent,
-        MercadoPagoPaymentDetails paymentDetails
-    ) {
-        PaymentOperation operation = paymentOperationRepository.findByExternalReferenceForUpdate(externalReference)
-            .or(() -> paymentOperationRepository.findIdsByRawResponseContaining(externalReference, PageRequest.of(0, 1)).stream()
-                .findFirst()
-                .flatMap(paymentOperationRepository::findByIdForUpdate))
-            .orElseThrow(() -> new IllegalArgumentException("Operacion no encontrada para external_reference: " + externalReference));
-        return applyProviderNotification(operation, status, rawResponseEvent, paymentDetails);
-    }
-
     /**
-     * Aplica una notificacion del proveedor sobre una operacion ya bloqueada (SELECT ... FOR UPDATE), de modo que
-     * webhooks concurrentes de la misma operacion se procesan en serie y cada uno ve el estado commiteado por el anterior.
-     * Siempre registra WEBHOOK_RECEIVED (auditoria de cada entrega); PAYMENT_STATUS_CHANGED solo si el estado cambia.
+     * Aplica un pago leido de la API de Mercado Pago sobre el cobro, bloqueado (SELECT ... FOR UPDATE) para que los
+     * webhooks simultaneos se procesen en serie. Solo acredita si importe, moneda y cuenta coinciden con el cobro; lo
+     * demas queda en el historial y marcado para revisar. Siempre registra WEBHOOK_RECEIVED.
      */
-    private PaymentOperation applyProviderNotification(
-        PaymentOperation operation,
+    @Transactional
+    public PaymentOperation applyMercadoPagoPayment(
+        Long operationId,
         OperationStatus status,
-        String rawResponseEvent,
-        MercadoPagoPaymentDetails paymentDetails
+        String rawEvent,
+        MercadoPagoPaymentDetails payment
     ) {
+        PaymentOperation operation = lockOperation(operationId);
         OperationStatus previousStatus = operation.getStatus();
-        String incomingPaymentId = paymentDetails == null ? null : paymentDetails.paymentId();
-        String knownPaymentId = operation.getMpPaymentId();
-        boolean samePayment = incomingPaymentId == null || incomingPaymentId.equals(knownPaymentId);
+        boolean samePayment = payment.paymentId().equals(operation.getMpPaymentId());
 
-        if (previousStatus == status && samePayment) {
-            // Notificacion repetida (MP reintenta o envia duplicados): solo queda en el ledger como WEBHOOK_RECEIVED.
-            log.info("Webhook repetido sin cambios operationId={} status={} mpPaymentId={}", operation.getId(), status, knownPaymentId);
-            refreshPaymentDetails(operation, paymentDetails);
-            PaymentOperation saved = paymentOperationRepository.save(operation);
-            recordWebhookEvent(saved, rawResponseEvent);
-            return saved;
-        }
-
-        if (previousStatus == OperationStatus.SUCCESS
-            && status != OperationStatus.SUCCESS
-            && knownPaymentId != null
-            && incomingPaymentId != null
-            && !incomingPaymentId.equals(knownPaymentId)) {
-            // Otro intento de pago (distinto id) sobre una operacion ya cobrada: no debe revertir el cobro aprobado.
-            log.warn(
-                "Webhook de otro pago ignorado para operacion ya cobrada operationId={} mpPaymentId={} incomingPaymentId={} incomingStatus={}",
-                operation.getId(),
-                knownPaymentId,
-                incomingPaymentId,
-                status
-            );
-            recordWebhookEvent(operation, rawResponseEvent);
+        if (samePayment && isOlder(payment.lastUpdatedAt(), operation.getMpLastUpdatedAt())) {
+            log.info("Webhook atrasado ignorado operationId={} mpPaymentId={}", operationId, payment.paymentId());
+            recordWebhookEvent(operation, rawEvent);
             return operation;
         }
 
-        if (incomingPaymentId != null && knownPaymentId != null && !incomingPaymentId.equals(knownPaymentId)) {
-            log.warn("Operacion recibe otro pago Mercado Pago operationId={} mpPaymentId={} -> {}", operation.getId(), knownPaymentId, incomingPaymentId);
+        if (previousStatus == OperationStatus.SUCCESS && !samePayment) {
+            // Una suscripcion recibe un pago nuevo cada mes sobre el mismo cobro; en el resto es un segundo pago.
+            boolean nextInstallment = operation.getFlowType() == PaymentFlowType.SUBSCRIPTION && operation.getMpPaymentId() != null;
+            if (status != OperationStatus.SUCCESS) {
+                log.info("Intento de pago posterior ignorado operationId={} mpPaymentId={}", operationId, payment.paymentId());
+                recordWebhookEvent(operation, rawEvent);
+                return operation;
+            }
+            if (!nextInstallment) {
+                return flagForReview(operation, ReconciliationIssue.DUPLICATE_PAYMENT, payment, rawEvent);
+            }
         }
-        storePaymentDetails(operation, paymentDetails);
-        appendRawResponseEvent(operation, rawResponseEvent);
-        applyStatusUpdate(operation, status, null);
+
+        if (status == OperationStatus.SUCCESS) {
+            ReconciliationIssue issue = verifyPayment(operation, payment);
+            if (issue != null) {
+                return flagForReview(operation, issue, payment, rawEvent);
+            }
+        }
+
+        storePaymentDetails(operation, payment);
+        ReconciliationIssue reversal = reversalOf(payment);
+        if (reversal != null) {
+            operation.setReconciliationDetail(reversal.detailFor(payment.paymentId()));
+        } else if (status == OperationStatus.SUCCESS && !ReconciliationIssue.isUnassignedMoney(operation.getReconciliationDetail())) {
+            operation.setReconciliationDetail(null);
+        }
+
+        if (previousStatus != status) {
+            appendRawResponseEvent(operation, rawEvent);
+            applyStatusUpdate(operation, status, reversal == null ? null : reversal.name());
+        } else if (operation.getReconciliationDetail() != null) {
+            operation.setReconciliationStatus("MISMATCH");
+        }
         PaymentOperation saved = paymentOperationRepository.save(operation);
-        recordWebhookEvent(saved, rawResponseEvent);
-        recordStatusEvent(saved, previousStatus, status, rawResponseEvent);
+        recordWebhookEvent(saved, rawEvent);
+        recordStatusEvent(saved, previousStatus, status, rawEvent);
         if (previousStatus != status) {
             saasMetricsService.recordPaymentStatusChanged(status);
         }
         return saved;
     }
 
-    private void storePaymentDetails(PaymentOperation operation, MercadoPagoPaymentDetails paymentDetails) {
-        if (paymentDetails == null || paymentDetails.paymentId() == null) {
-            return;
+    /** La autorizacion de una suscripcion no es un pago: no acredita ni revierte lo ya cobrado. */
+    @Transactional
+    public PaymentOperation applyMercadoPagoPreapproval(Long operationId, OperationStatus status, String rawEvent) {
+        PaymentOperation operation = lockOperation(operationId);
+        OperationStatus previousStatus = operation.getStatus();
+        OperationStatus next = status == OperationStatus.SUCCESS ? OperationStatus.PENDING : status;
+        if (previousStatus != OperationStatus.SUCCESS && previousStatus != next) {
+            appendRawResponseEvent(operation, rawEvent);
+            applyStatusUpdate(operation, next, next == OperationStatus.FAILURE ? "SUBSCRIPTION_STOPPED" : null);
+            operation = paymentOperationRepository.save(operation);
+            recordStatusEvent(operation, previousStatus, next, rawEvent);
+            saasMetricsService.recordPaymentStatusChanged(next);
         }
-        operation.setMpPaymentId(paymentDetails.paymentId());
-        operation.setMpFeeAmount(paymentDetails.feeAmount());
-        operation.setMpNetReceivedAmount(paymentDetails.netReceivedAmount());
+        recordWebhookEvent(operation, rawEvent);
+        return operation;
     }
 
-    // En una notificacion repetida del mismo pago solo se completan montos que antes no habian llegado.
-    private void refreshPaymentDetails(PaymentOperation operation, MercadoPagoPaymentDetails paymentDetails) {
-        if (paymentDetails == null || paymentDetails.paymentId() == null) {
-            return;
+    private PaymentOperation lockOperation(Long operationId) {
+        return paymentOperationRepository.findByIdForUpdate(operationId)
+            .orElseThrow(() -> new IllegalArgumentException("Operacion no encontrada"));
+    }
+
+    private ReconciliationIssue verifyPayment(PaymentOperation operation, MercadoPagoPaymentDetails payment) {
+        if (payment.currency() == null || !payment.currency().equalsIgnoreCase(operation.getCurrency())) {
+            return ReconciliationIssue.CURRENCY_MISMATCH;
         }
-        if (operation.getMpPaymentId() == null) {
-            operation.setMpPaymentId(paymentDetails.paymentId());
+        if (payment.transactionAmount() == null || payment.transactionAmount().compareTo(operation.getAmount()) != 0) {
+            return ReconciliationIssue.AMOUNT_MISMATCH;
         }
-        if (paymentDetails.feeAmount() != null) {
-            operation.setMpFeeAmount(paymentDetails.feeAmount());
+        // Sin user_id (token pegado a mano) no hay con que comparar: el pago igual se leyo con la credencial del profesional.
+        String expectedCollector = teacherProfileRepository.findById(operation.getTeacherId()).map(TeacherProfile::getMpUserId).orElse(null);
+        if (expectedCollector != null && !expectedCollector.equals(payment.collectorId())) {
+            return ReconciliationIssue.COLLECTOR_MISMATCH;
         }
-        if (paymentDetails.netReceivedAmount() != null) {
-            operation.setMpNetReceivedAmount(paymentDetails.netReceivedAmount());
+        return null;
+    }
+
+    private static ReconciliationIssue reversalOf(MercadoPagoPaymentDetails payment) {
+        if ("charged_back".equalsIgnoreCase(payment.providerStatus())) {
+            return ReconciliationIssue.CHARGED_BACK;
         }
+        if ("refunded".equalsIgnoreCase(payment.providerStatus())) {
+            return ReconciliationIssue.REFUNDED;
+        }
+        return payment.refundedAmount() != null && payment.refundedAmount().signum() > 0 ? ReconciliationIssue.PARTIAL_REFUND : null;
+    }
+
+    private PaymentOperation flagForReview(
+        PaymentOperation operation,
+        ReconciliationIssue issue,
+        MercadoPagoPaymentDetails payment,
+        String rawEvent
+    ) {
+        log.warn("Pago no acreditado, requiere revision operationId={} mpPaymentId={} motivo={}", operation.getId(), payment.paymentId(), issue);
+        operation.setReconciliationDetail(issue.detailFor(payment.paymentId()));
+        operation.setReconciliationStatus("MISMATCH");
+        PaymentOperation saved = paymentOperationRepository.save(operation);
+        recordWebhookEvent(saved, rawEvent);
+        return saved;
+    }
+
+    private static boolean isOlder(OffsetDateTime incoming, OffsetDateTime known) {
+        return incoming != null && known != null && incoming.isBefore(known);
+    }
+
+    private void storePaymentDetails(PaymentOperation operation, MercadoPagoPaymentDetails payment) {
+        boolean samePayment = payment.paymentId().equals(operation.getMpPaymentId());
+        operation.setMpPaymentId(payment.paymentId());
+        // En una notificacion repetida del mismo pago no se pierden montos que ya habian llegado.
+        operation.setMpFeeAmount(keep(samePayment, payment.feeAmount(), operation.getMpFeeAmount()));
+        operation.setMpApplicationFeeAmount(keep(samePayment, payment.applicationFeeAmount(), operation.getMpApplicationFeeAmount()));
+        operation.setMpNetReceivedAmount(keep(samePayment, payment.netReceivedAmount(), operation.getMpNetReceivedAmount()));
+        operation.setMpRefundedAmount(keep(samePayment, payment.refundedAmount(), operation.getMpRefundedAmount()));
+        operation.setMpLastUpdatedAt(payment.lastUpdatedAt() == null && samePayment ? operation.getMpLastUpdatedAt() : payment.lastUpdatedAt());
+    }
+
+    private static BigDecimal keep(boolean samePayment, BigDecimal incoming, BigDecimal known) {
+        return incoming == null && samePayment ? known : incoming;
     }
 
     @Transactional(readOnly = true)
-    public Optional<Long> findOperationIdByCallbackReference(String providerReference, String externalReference) {
+    public Optional<String> findPublicTokenByCallbackReference(String providerReference, String externalReference) {
         Optional<PaymentOperation> operation = Optional.empty();
         if (externalReference != null && !externalReference.isBlank()) {
             operation = paymentOperationRepository.findByExternalReference(externalReference);
@@ -465,7 +515,7 @@ public class PaymentService {
         if (operation.isEmpty() && providerReference != null && !providerReference.isBlank()) {
             operation = paymentOperationRepository.findByProviderReference(providerReference);
         }
-        return operation.map(PaymentOperation::getId);
+        return operation.map(PaymentOperation::getPublicToken);
     }
 
     @Transactional
@@ -473,7 +523,24 @@ public class PaymentService {
         paymentOperationRepository.saveAll(operations);
     }
 
-    private PaymentOperation createOperation(PaymentFlowType flowType, CreatePaymentRequest request) {
+    /**
+     * Con clave de idempotencia, repetir el mismo pedido (reintento tras un arranque lento) devuelve el cobro ya creado.
+     * Si llegan dos a la vez, el indice unico deja pasar uno solo y el otro responde 409.
+     */
+    private PaymentOperation createOperation(PaymentFlowType flowType, CreatePaymentRequest original, String rawIdempotencyKey) {
+        String idempotencyKey = rawIdempotencyKey == null || rawIdempotencyKey.isBlank() ? null : rawIdempotencyKey.trim();
+        if (idempotencyKey != null) {
+            if (idempotencyKey.length() > 80) {
+                throw new IllegalArgumentException("Idempotency-Key demasiado larga");
+            }
+            Optional<PaymentOperation> existing = paymentOperationRepository.findByTeacherIdAndIdempotencyKey(original.teacherId(), idempotencyKey);
+            if (existing.isPresent()) {
+                return requireSameRequest(existing.get(), flowType, original);
+            }
+        }
+        String currency = normalizeCurrency(original.currency());
+        CreatePaymentRequest request = new CreatePaymentRequest(original.teacherId(), original.provider(), original.description(), original.amount(), currency,
+            original.payerEmail(), original.studentUserId(), original.courseId());
         TeacherProfile teacher = teacherProfileRepository.findById(request.teacherId())
             .orElseThrow(() -> new IllegalArgumentException("Teacher no encontrado: " + request.teacherId()));
 
@@ -506,8 +573,9 @@ public class PaymentService {
         BigDecimal advancedFee = teacherUser.getTenant().getRecoveryAutomationEnabled() != null && teacherUser.getTenant().getRecoveryAutomationEnabled()
             ? feeFromBps(request.amount(), normalizeBps(teacherUser.getTenant(), false))
             : BigDecimal.ZERO;
-        // Mercado Pago solo acepta marketplace_fee con el token OAuth de la aplicacion marketplace de MiCuota.
-        BigDecimal marketplaceFee = teacher.isMpOauthConnected() ? processingFee.add(advancedFee) : null;
+        // Mercado Pago solo acepta marketplace_fee con el token OAuth de la aplicacion marketplace de MiCuota, y no en
+        // las suscripciones (preapproval).
+        BigDecimal marketplaceFee = teacher.isMpOauthConnected() && flowType != PaymentFlowType.SUBSCRIPTION ? processingFee.add(advancedFee) : null;
 
         TeacherProviderCredentials credentials = new TeacherProviderCredentials(
             teacher.getMpAccessToken(),
@@ -527,8 +595,10 @@ public class PaymentService {
         operation.setStudentUserId(request.studentUserId());
         operation.setCourseId(request.courseId());
         operation.setAmount(request.amount());
-        // Los cobros manuales (transferencia, giro, efectivo) no pasan por Mercado Pago: no llevan comision.
-        if (selection.provider() == PaymentProviderType.MANUAL) {
+        // Si a Mercado Pago no se le pide la comision nadie la cobra (manual, suscripcion, token pegado a mano): tampoco se
+        // le descuenta al profesional ni se cuenta como ingreso.
+        boolean feeRequested = selection.provider() == PaymentProviderType.MERCADOPAGO && marketplaceFee != null;
+        if (!feeRequested) {
             processingFee = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
             advancedFee = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         }
@@ -536,9 +606,8 @@ public class PaymentService {
         operation.setProcessingFeeAmount(processingFee);
         operation.setAdvancedFeatureFeeAmount(advancedFee);
         operation.setNetAmountForTeacher(netAmount);
-        // Las suscripciones (preapproval) no admiten marketplace_fee: solo los pagos unicos llevan la comision.
-        boolean feeCharged = selection.provider() == PaymentProviderType.MERCADOPAGO && flowType != PaymentFlowType.SUBSCRIPTION;
-        operation.setMarketplaceFeeAmount(feeCharged ? marketplaceFee : null);
+        operation.setMarketplaceFeeAmount(feeRequested ? marketplaceFee : null);
+        operation.setIdempotencyKey(idempotencyKey);
         operation.setCurrency(request.currency());
         operation.setDescription(request.description());
         operation.setCheckoutUrl(selection.result().checkoutUrl());
@@ -558,7 +627,7 @@ public class PaymentService {
 
         PaymentOperation saved = paymentOperationRepository.save(operation);
         if (selection.provider() == PaymentProviderType.MANUAL) {
-            saved.setCheckoutUrl(publicPaymentUrl(saved.getId()));
+            saved.setCheckoutUrl(publicPaymentUrl(saved));
             saved = paymentOperationRepository.save(saved);
         }
         paymentEventService.recordPaymentCreated(saved, selection.rawResponse());
@@ -569,6 +638,27 @@ public class PaymentService {
         }
         saasMetricsService.recordPaymentCreated(selection.provider(), flowType, request.amount());
         return saved;
+    }
+
+    private static PaymentOperation requireSameRequest(PaymentOperation existing, PaymentFlowType flowType, CreatePaymentRequest request) {
+        boolean same = existing.getFlowType() == flowType
+            && existing.getAmount().compareTo(request.amount()) == 0
+            && existing.getCurrency().equalsIgnoreCase(request.currency().trim())
+            && existing.getDescription().equals(request.description())
+            && Objects.equals(existing.getStudentUserId(), request.studentUserId());
+        if (!same) {
+            throw new IllegalArgumentException("Esa Idempotency-Key ya se uso para otro cobro");
+        }
+        return existing;
+    }
+
+    /** La moneda siempre la elige quien cobra: no hay moneda por defecto ni conversiones. */
+    private static String normalizeCurrency(String currency) {
+        String normalized = currency == null ? "" : currency.trim().toUpperCase(Locale.ROOT);
+        if (!SUPPORTED_CURRENCIES.contains(normalized)) {
+            throw new IllegalArgumentException("Moneda invalida: usa " + String.join(", ", SUPPORTED_CURRENCIES));
+        }
+        return normalized;
     }
 
     private ProviderSelection resolveCheckout(
@@ -860,8 +950,8 @@ public class PaymentService {
             .divide(BigDecimal.valueOf(10000), 2, RoundingMode.HALF_UP);
     }
 
-    public String publicPaymentUrl(Long operationId) {
-        return frontendBaseUrl + "/pago.html?operationId=" + operationId;
+    public String publicPaymentUrl(PaymentOperation operation) {
+        return frontendBaseUrl + "/pago.html?c=" + operation.getPublicToken();
     }
 
     /** El profesional registra que le pagaron por fuera de Mercado Pago (transferencia, giro, efectivo). */
@@ -889,8 +979,7 @@ public class PaymentService {
     /** Transferencia confirmada por el banco del cliente via Prometeo: se concilia sola, sin comision. */
     @Transactional
     public PaymentOperation markPaidByBankTransfer(Long operationId, String bankReference) {
-        PaymentOperation operation = paymentOperationRepository.findById(operationId)
-            .orElseThrow(() -> new IllegalArgumentException("Operacion no encontrada"));
+        PaymentOperation operation = lockOperation(operationId);
         if (operation.getStatus() == OperationStatus.SUCCESS) {
             return operation;
         }
@@ -937,7 +1026,7 @@ public class PaymentService {
     }
 
     private PaymentOperation requireBackofficeOperation(Long tenantId, Long userId, UserRole role, Long operationId) {
-        PaymentOperation operation = paymentOperationRepository.findById(operationId)
+        PaymentOperation operation = paymentOperationRepository.findByIdForUpdate(operationId)
             .orElseThrow(() -> new IllegalArgumentException("Operacion no encontrada"));
         if (!resolveTeacherProfileIdsForBackoffice(tenantId, userId, role, null).contains(operation.getTeacherId())) {
             throw new IllegalArgumentException("Operacion no encontrada");
@@ -953,7 +1042,7 @@ public class PaymentService {
         if (status == OperationStatus.SUCCESS) {
             operation.setFailureReason(null);
             operation.setNextRetryAt(null);
-            operation.setReconciliationStatus("MATCHED");
+            operation.setReconciliationStatus(operation.getReconciliationDetail() == null ? "MATCHED" : "MISMATCH");
             if (operation.getPaidMethod() == null && operation.getProvider() == PaymentProviderType.MERCADOPAGO) {
                 operation.setPaidMethod(PaidMethod.MERCADOPAGO);
                 operation.setPaidAt(now);
@@ -967,7 +1056,7 @@ public class PaymentService {
             operation.setRetryCount(nextAttempts);
             operation.setFailureReason(failureReason == null || failureReason.isBlank() ? "PROCESSOR_DECLINED" : failureReason);
             operation.setNextRetryAt(nextRetryAtFor(nextAttempts, now));
-            operation.setReconciliationStatus("PENDING");
+            operation.setReconciliationStatus(operation.getReconciliationDetail() == null ? "PENDING" : "MISMATCH");
             return;
         }
 
@@ -1008,8 +1097,9 @@ public class PaymentService {
     ) {
     }
 
+    /** Cobro y credencial para una notificacion de Mercado Pago, por la referencia que MiCuota puso en notification_url. */
     @Transactional(readOnly = true)
-    public Optional<String> mercadoPagoAccessTokenForOperationReference(String externalReference, String providerReference) {
+    public Optional<MercadoPagoWebhookTarget> mercadoPagoWebhookTarget(String externalReference, String providerReference) {
         Optional<PaymentOperation> operation = Optional.empty();
         if (externalReference != null && !externalReference.isBlank()) {
             operation = paymentOperationRepository.findByExternalReference(externalReference);
@@ -1017,9 +1107,9 @@ public class PaymentService {
         if (operation.isEmpty() && providerReference != null && !providerReference.isBlank()) {
             operation = paymentOperationRepository.findByProviderReference(providerReference);
         }
-        return operation
-            .flatMap(payment -> teacherProfileRepository.findById(payment.getTeacherId()))
+        return operation.flatMap(payment -> teacherProfileRepository.findById(payment.getTeacherId())
             .map(TeacherProfile::getMpAccessToken)
-            .filter(token -> token != null && !token.isBlank());
+            .filter(credential -> !credential.isBlank())
+            .map(credential -> new MercadoPagoWebhookTarget(payment.getId(), payment.getExternalReference(), credential)));
     }
 }

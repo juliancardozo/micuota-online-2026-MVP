@@ -1,5 +1,6 @@
 package com.micuota.mvp.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -7,11 +8,15 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
+@DynamicUpdate
 @Table(name = "payment_operations")
 public class PaymentOperation {
 
@@ -95,8 +100,40 @@ public class PaymentOperation {
     @Column(nullable = false)
     private OperationStatus status;
 
+    // Respuesta cruda del proveedor: puede tener datos del pagador, no sale por la API.
+    @JsonIgnore
     @Column(nullable = false, columnDefinition = "TEXT")
     private String rawResponse;
+
+    // Identificador del link de pago. No es el id para que nadie pueda recorrer cobros ajenos sumando uno.
+    @Column(length = 64)
+    private String publicToken;
+
+    @JsonIgnore
+    @Column(length = 80)
+    private String idempotencyKey;
+
+    // Motivo de revision (ReconciliationIssue) mas el id del pago; null si no hay nada que revisar.
+    @Column(length = 120)
+    private String reconciliationDetail;
+
+    // Comision de MiCuota que Mercado Pago informa como efectivamente cobrada (fee_details application_fee).
+    @Column(precision = 19, scale = 2)
+    private BigDecimal mpApplicationFeeAmount;
+
+    @Column(precision = 19, scale = 2)
+    private BigDecimal mpRefundedAmount;
+
+    @JsonIgnore
+    @Column
+    private OffsetDateTime mpLastUpdatedAt;
+
+    @PrePersist
+    void ensurePublicToken() {
+        if (publicToken == null) {
+            publicToken = UUID.randomUUID().toString().replace("-", "");
+        }
+    }
 
     @Column(nullable = false)
     private OffsetDateTime createdAt;
@@ -391,5 +428,49 @@ public class PaymentOperation {
 
     public void setLastReconciledAt(OffsetDateTime lastReconciledAt) {
         this.lastReconciledAt = lastReconciledAt;
+    }
+
+    public String getPublicToken() {
+        return publicToken;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
+    }
+
+    public String getReconciliationDetail() {
+        return reconciliationDetail;
+    }
+
+    public void setReconciliationDetail(String reconciliationDetail) {
+        this.reconciliationDetail = reconciliationDetail;
+    }
+
+    public BigDecimal getMpApplicationFeeAmount() {
+        return mpApplicationFeeAmount;
+    }
+
+    public void setMpApplicationFeeAmount(BigDecimal mpApplicationFeeAmount) {
+        this.mpApplicationFeeAmount = mpApplicationFeeAmount;
+    }
+
+    public BigDecimal getMpRefundedAmount() {
+        return mpRefundedAmount;
+    }
+
+    public void setMpRefundedAmount(BigDecimal mpRefundedAmount) {
+        this.mpRefundedAmount = mpRefundedAmount;
+    }
+
+    public OffsetDateTime getMpLastUpdatedAt() {
+        return mpLastUpdatedAt;
+    }
+
+    public void setMpLastUpdatedAt(OffsetDateTime mpLastUpdatedAt) {
+        this.mpLastUpdatedAt = mpLastUpdatedAt;
     }
 }

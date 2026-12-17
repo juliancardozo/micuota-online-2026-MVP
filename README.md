@@ -410,13 +410,13 @@ Notas:
 
 ## API publica para experiencia de cliente
 
-- `GET /api/public/payments/{operationId}`: devuelve detalle de cobro para renderizar `pago.html`.
+- `GET /api/public/payments/{publicToken}`: devuelve detalle de cobro para renderizar `pago.html`.
 
 Flujo UX MVP recomendado:
 
 1. Profesional crea alumno/paciente en backoffice.
 2. Profesional crea pago unico o suscripcion.
-3. Backoffice genera link cliente: `pago.html?operationId=...`.
+3. Backoffice genera link cliente: `pago.html?c=<publicToken>`.
 4. Alumno/paciente abre la pagina de pago y completa el checkout.
 
 Flujo recomendado:

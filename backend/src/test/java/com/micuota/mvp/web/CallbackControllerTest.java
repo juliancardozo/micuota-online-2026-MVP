@@ -29,19 +29,19 @@ class CallbackControllerTest {
     }
 
     @Test
-    void returnByOperationIdOnlyRedirects() {
-        assertThat(controller.returnByOperationId(42L).getUrl())
-            .isEqualTo("https://micuota.online/pago.html?operationId=42");
+    void returnWithoutReferenceDoesNotIdentifyAnyCharge() {
+        assertThat(controller.returnWithoutReference().getUrl())
+            .isEqualTo("https://micuota.online/pago.html");
         verifyNoMoreInteractions(paymentService);
     }
 
     @Test
     void returnByReferenceResolvesOperationWithoutChangingStatus() {
-        when(paymentService.findOperationIdByCallbackReference(null, "MC-abc")).thenReturn(Optional.of(7L));
+        when(paymentService.findPublicTokenByCallbackReference(null, "MC-abc")).thenReturn(Optional.of("opaco7"));
 
         assertThat(controller.returnByReference(null, null, "MC-abc", null).getUrl())
-            .isEqualTo("https://micuota.online/pago.html?operationId=7");
-        verify(paymentService).findOperationIdByCallbackReference(null, "MC-abc");
+            .isEqualTo("https://micuota.online/pago.html?c=opaco7");
+        verify(paymentService).findPublicTokenByCallbackReference(null, "MC-abc");
         verifyNoMoreInteractions(paymentService);
     }
 }

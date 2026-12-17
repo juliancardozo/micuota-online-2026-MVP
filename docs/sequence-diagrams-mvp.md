@@ -163,7 +163,7 @@ sequenceDiagram
     PS-->>BC: operaciones ordenadas desc
     BC-->>B: lista
     B->>B: toma última operación
-    B->>B: arma /pago.html?operationId=id
+    B->>B: arma /pago.html?c=publicToken
     B->>B: genera QR con api.qrserver.com(data=checkoutUrl)
     B->>P: muestra link app + link proveedor + QR
 ```
@@ -174,7 +174,7 @@ Objetivo: consultar operación pública y completar el pago en checkout externo.
 
 Actor principal: Alumno.
 
-Endpoint: GET /api/public/payments/{operationId}
+Endpoint: GET /api/public/payments/{publicToken}
 
 ```mermaid
 sequenceDiagram
@@ -185,9 +185,9 @@ sequenceDiagram
     participant PS as PaymentService
     participant PR as Proveedor de pago
 
-    Al->>Pg: Abre /pago.html?operationId=123
-    Pg->>PPC: GET /api/public/payments/123
-    PPC->>PS: getPublicView(123)
+    Al->>Pg: Abre /pago.html?c=publicToken
+    Pg->>PPC: GET /api/public/payments/publicToken
+    PPC->>PS: getPublicView(publicToken)
     PS-->>PPC: PaymentPublicView(checkoutUrl, monto, estado)
     PPC-->>Pg: 200 OK
     Pg->>Al: Muestra detalle y botón pagar

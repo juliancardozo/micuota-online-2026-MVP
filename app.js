@@ -81,7 +81,7 @@
 
   async function api(path, opts = {}) {
     const { method = "GET", body, auth = true, slowAfter = 3500, retries = 1 } = opts;
-    const headers = {};
+    const headers = Object.assign({}, opts.headers);
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (auth) {
       const t = session.token();
@@ -204,8 +204,9 @@
   }
 
   /* ---------------- Links, WhatsApp, portapapeles ---------------- */
-  function payLink(operationId) {
-    return `${location.origin}/pago.html?operationId=${encodeURIComponent(operationId)}`;
+  // El link lleva el identificador opaco del cobro, nunca el numero.
+  function payLink(payment) {
+    return `${location.origin}/pago.html?c=${encodeURIComponent(payment.publicToken)}`;
   }
 
   /** Normaliza telefonos de Uruguay/Argentina al formato internacional que pide wa.me. */

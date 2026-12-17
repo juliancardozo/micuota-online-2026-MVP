@@ -1,5 +1,7 @@
 package com.micuota.mvp.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -18,7 +20,8 @@ public class CrmApiKeyService {
         }
 
         String providedKey = authorizationHeader.substring("Bearer ".length()).trim();
-        if (providedKey.isEmpty() || !configuredApiKey.equals(providedKey)) {
+        if (configuredApiKey.isBlank() || !MessageDigest.isEqual(
+            configuredApiKey.getBytes(StandardCharsets.UTF_8), providedKey.getBytes(StandardCharsets.UTF_8))) {
             throw new IllegalArgumentException("CRM API key invalida");
         }
     }
