@@ -14,10 +14,10 @@
     (apiBaseParam && apiBaseParam !== "clear" ? apiBaseParam : "") ||
     localStorage.getItem("micuota.apiBase") ||
     document.querySelector('meta[name="micuota-api-base"]')?.getAttribute("content");
-  // Servicio micuota-api de Render (render.yaml). Si cambia, cambiar tambien chatbot.js, session-telemetry.js y la CSP de netlify.toml.
+  // API en AWS (deploy/aws). Si cambia, cambiar tambien chatbot.js, session-telemetry.js y la CSP de netlify.toml.
   // Para usar un backend local: abri cualquier pagina con ?apiBase=http://localhost:8080 (se recuerda; ?apiBase=clear lo borra).
-  const PRODUCTION_API_BASE = "https://micuota-api.onrender.com";
-  const LOCAL_DEV_API_BASE = "https://micuota-api.onrender.com";
+  const PRODUCTION_API_BASE = "https://api.micuota.online";
+  const LOCAL_DEV_API_BASE = "https://api.micuota.online";
   const defaultApiBase = isLocalhost ? LOCAL_DEV_API_BASE : PRODUCTION_API_BASE;
   const apiBase = (configuredApiBase || defaultApiBase).replace(/\/$/, "");
 

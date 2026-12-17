@@ -1,0 +1,143 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: MiCuota - API, PostgreSQL y HTTPS en un servidor, con respaldos en S3 y alertas de gasto.
+Parameters:
+  ImageId:
+    # Valor fijo a proposito: si cambia, CloudFormation reemplaza el servidor y con el la base.
+    Type: AWS::EC2::Image::Id
+    Description: Ubuntu 24.04 arm64
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Subred publica
+  AlertEmail:
+    Type: String
+  GitRef:
+    Type: String
+    Default: main
+    Description: Solo se usa en el primer arranque
+Resources:
+  Backups:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: treinta-dias
+            Status: Enabled
+            ExpirationInDays: 30
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      # Entrar al servidor por Session Manager: no hay puerto SSH ni claves.
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: micuota
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParametersByPath, ssm:PutParameter]
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/micuota
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/micuota/*
+              # Puede guardar respaldos, no leerlos ni borrarlos.
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${Backups.Arn}/*
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Solo HTTP y HTTPS
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+  Server:
+    Type: AWS::EC2::Instance
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: t4g.small
+      # "unlimited" factura aparte el uso intenso de CPU.
+      CreditSpecification: { CPUCredits: standard }
+      DisableApiTermination: true
+      IamInstanceProfile: !Ref Profile
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds: [!Ref Firewall]
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: false }
+      Tags:
+        - { Key: Name, Value: micuota-api }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          export HOME=/root
+          fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+          echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io docker-compose-v2 docker-buildx git jq
+          snap install aws-cli --classic
+          ln -sf /snap/bin/aws /usr/local/bin/aws
+          mkdir -p /root/.aws && printf '[default]\nregion = ${AWS::Region}\n' > /root/.aws/config
+          echo '${Backups}' > /etc/micuota-backup-bucket
+          printf 'PATH=/usr/local/bin:/usr/bin:/bin\n17 6 * * * root bash /opt/micuota/deploy/aws/backup.sh 2>&1 | logger -t micuota-backup\n' > /etc/cron.d/micuota-backup
+          git clone https://github.com/juliancardozo/micuota-online-2026-MVP /opt/micuota
+          git -C /opt/micuota checkout '${GitRef}'
+          bash /opt/micuota/deploy/aws/deploy.sh '${GitRef}'
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      InstanceId: !Ref Server
+  # Avisa apenas algo se cobra de verdad, ya descontados los creditos.
+  RealSpend:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 1, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 1 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+  # Avisa si los creditos se gastan mas rapido de lo previsto.
+  CreditBurn:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 25, Unit: USD }
+        CostTypes: { IncludeCredit: false }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+Outputs:
+  PublicIp:
+    Description: Destino del registro A api.micuota.online
+    Value: !Ref Address
+  InstanceId:
+    Value: !Ref Server
+  BackupBucket:
+    Value: !Ref Backups

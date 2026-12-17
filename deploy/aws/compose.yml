@@ -1,0 +1,54 @@
+# API, PostgreSQL y HTTPS en un solo servidor. Lo maneja deploy.sh, que trae los secretos de SSM Parameter Store.
+name: micuota
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: micuota
+      POSTGRES_USER: micuota
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "micuota", "-d", "micuota"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ../../backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://db:5432/micuota
+      DB_USERNAME: micuota
+      APP_BASE_URL: https://api.micuota.online
+      APP_FRONTEND_BASE_URL: https://micuota.online
+      APP_PAYMENTS_DEFAULT_PROVIDER: MERCADOPAGO
+      APP_DEMO_SEED_ENABLED: "false"
+      # Sin valor: se toman de SSM; las que no existan no se definen.
+      DB_PASSWORD:
+      APP_AUTH_SESSION_SECRET:
+      APP_PLATFORM_ADMIN_PASSWORD:
+      APP_MAIL_OPS_ALERT:
+      RESEND_API_KEY:
+      MERCADOPAGO_CLIENT_ID:
+      MERCADOPAGO_CLIENT_SECRET:
+      MERCADOPAGO_WEBHOOK_SECRET:
+    # El heap es la mitad de este limite (docker-entrypoint.sh).
+    mem_limit: 900m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from api.micuota.online --to api:8080
+    volumes:
+      - caddy:/data
+
+volumes:
+  pgdata:
+  caddy:
