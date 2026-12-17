@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: MiCuota - API, PostgreSQL y HTTPS en un servidor, con respaldos en S3 y alertas de gasto.
+Description: MiCuota - API, PostgreSQL y HTTPS en un servidor, y respaldos en S3.
 Parameters:
   ImageId:
     # Valor fijo a proposito: si cambia, CloudFormation reemplaza el servidor y con el la base.
@@ -10,8 +10,6 @@ Parameters:
   SubnetId:
     Type: AWS::EC2::Subnet::Id
     Description: Subred publica
-  AlertEmail:
-    Type: String
   GitRef:
     Type: String
     Default: main
@@ -94,6 +92,7 @@ Resources:
           #!/bin/bash
           set -euxo pipefail
           export HOME=/root
+          sleep 60 # la IP fija se asigna recien arrancado el servidor y corta las conexiones abiertas
           fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
           echo '/swapfile none swap sw 0 0' >> /etc/fstab
           apt-get update
@@ -110,29 +109,6 @@ Resources:
     Type: AWS::EC2::EIP
     Properties:
       InstanceId: !Ref Server
-  # Avisa apenas algo se cobra de verdad, ya descontados los creditos.
-  RealSpend:
-    Type: AWS::Budgets::Budget
-    Properties:
-      Budget:
-        BudgetType: COST
-        TimeUnit: MONTHLY
-        BudgetLimit: { Amount: 1, Unit: USD }
-      NotificationsWithSubscribers:
-        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 1 }
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
-  # Avisa si los creditos se gastan mas rapido de lo previsto.
-  CreditBurn:
-    Type: AWS::Budgets::Budget
-    Properties:
-      Budget:
-        BudgetType: COST
-        TimeUnit: MONTHLY
-        BudgetLimit: { Amount: 25, Unit: USD }
-        CostTypes: { IncludeCredit: false }
-      NotificationsWithSubscribers:
-        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
 Outputs:
   PublicIp:
     Description: Destino del registro A api.micuota.online
