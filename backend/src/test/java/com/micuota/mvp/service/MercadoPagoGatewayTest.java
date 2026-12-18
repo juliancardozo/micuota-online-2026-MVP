@@ -67,6 +67,27 @@ class MercadoPagoGatewayTest {
     }
 
     @Test
+    void testModeLeavesThePayerOutSoATestBuyerCanPay() throws Exception {
+        JsonNode response = objectMapper.readTree("""
+            {"id":"pref-test","init_point":"https://www.mercadopago.com/checkout/v1/redirect?pref_id=test"}
+            """);
+        when(accountGuard.testMode()).thenReturn(true);
+        when(mercadoPagoService.createPreference(eq("teacher-token"), any(JsonNode.class)))
+            .thenReturn(new MercadoPagoService.MercadoPagoApiResponse(response.toString(), response));
+
+        gateway.createCheckout(
+            PaymentFlowType.ONE_TIME,
+            new CreatePaymentRequest(1L, PaymentProviderType.MERCADOPAGO, "Clase", new BigDecimal("100.00"), "UYU", "alumno@example.com", 2L, 3L),
+            new TeacherProviderCredentials("teacher-token", "teacher-public-key", null, null, null, null, null),
+            "https://micuota.online"
+        );
+
+        ArgumentCaptor<JsonNode> payload = ArgumentCaptor.forClass(JsonNode.class);
+        verify(mercadoPagoService).createPreference(eq("teacher-token"), payload.capture());
+        assertThat(payload.getValue().has("payer")).isFalse();
+    }
+
+    @Test
     void createCheckoutAddsMarketplaceFeeForOAuthConnectedTeachers() throws Exception {
         JsonNode response = objectMapper.readTree("""
             {"id":"pref-fee","init_point":"https://www.mercadopago.com/checkout/v1/redirect?pref_id=fee"}
