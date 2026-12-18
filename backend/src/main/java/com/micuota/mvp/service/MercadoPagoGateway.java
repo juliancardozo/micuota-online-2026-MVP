@@ -66,7 +66,9 @@ public class MercadoPagoGateway implements PaymentProviderGateway {
         item.put("currency_id", normalizeCurrency(request.currency()));
         item.put("unit_price", request.amount());
 
-        if (request.payerEmail() != null && !request.payerEmail().isBlank()) {
+        // El email solo prellena el checkout. En modo prueba se paga con un comprador de prueba, y si el cobro trae el
+        // email de una persona real Mercado Pago corta el pago con una pantalla de error.
+        if (!accountGuard.testMode() && request.payerEmail() != null && !request.payerEmail().isBlank()) {
             payload.putObject("payer").put("email", request.payerEmail().trim().toLowerCase(Locale.ROOT));
         }
 

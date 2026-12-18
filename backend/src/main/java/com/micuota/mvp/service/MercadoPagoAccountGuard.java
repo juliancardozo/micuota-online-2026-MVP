@@ -33,6 +33,10 @@ public class MercadoPagoAccountGuard {
         }
     }
 
+    public boolean testMode() {
+        return !platformSettingsService.isLive();
+    }
+
     boolean isTestAccount(String accessToken) {
         if (accessToken.startsWith("TEST-")) {
             return true;
