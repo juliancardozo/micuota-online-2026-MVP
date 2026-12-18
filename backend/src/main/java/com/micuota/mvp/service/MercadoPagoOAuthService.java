@@ -39,6 +39,8 @@ public class MercadoPagoOAuthService {
     private final ObjectMapper objectMapper;
     private final String clientId;
     private final String clientSecret;
+    private final String testClientId;
+    private final String testClientSecret;
     private final String redirectUri;
     private final String authorizationUrl;
     private final String stateSecret;
@@ -50,6 +52,8 @@ public class MercadoPagoOAuthService {
         ObjectMapper objectMapper,
         @Value("${app.payments.mercadopago.oauth.client-id:}") String clientId,
         @Value("${app.payments.mercadopago.oauth.client-secret:}") String clientSecret,
+        @Value("${app.payments.mercadopago.oauth.test-client-id:}") String testClientId,
+        @Value("${app.payments.mercadopago.oauth.test-client-secret:}") String testClientSecret,
         @Value("${app.payments.mercadopago.oauth.redirect-uri:}") String redirectUri,
         @Value("${app.payments.mercadopago.oauth.authorization-url:https://auth.mercadopago.com/authorization}") String authorizationUrl,
         @Value("${app.auth.session-secret:micuota-local-dev-secret-change-in-prod}") String stateSecret,
@@ -60,6 +64,8 @@ public class MercadoPagoOAuthService {
         this.objectMapper = objectMapper;
         this.clientId = clientId == null ? "" : clientId.trim();
         this.clientSecret = clientSecret == null ? "" : clientSecret.trim();
+        this.testClientId = testClientId == null ? "" : testClientId.trim();
+        this.testClientSecret = testClientSecret == null ? "" : testClientSecret.trim();
         this.redirectUri = redirectUri == null ? "" : redirectUri.trim();
         this.authorizationUrl = authorizationUrl;
         this.stateSecret = stateSecret;
@@ -68,7 +74,20 @@ public class MercadoPagoOAuthService {
 
     /** Hay credenciales de la aplicacion marketplace (variables de entorno). */
     public boolean hasCredentials() {
-        return !clientId.isBlank() && !clientSecret.isBlank() && !redirectUri.isBlank();
+        Application application = application();
+        return !application.clientId().isBlank() && !application.clientSecret().isBlank() && !redirectUri.isBlank();
+    }
+
+    /**
+     * Mercado Pago rechaza los pagos que mezclan usuarios reales y de prueba, y la duena de la aplicacion cuenta como
+     * parte del pago. Por eso el modo prueba usa una aplicacion creada por un usuario de prueba, si esta configurada.
+     */
+    private Application application() {
+        boolean useTest = !testClientId.isBlank() && !testClientSecret.isBlank() && !platformSettingsService.isLive();
+        return useTest ? new Application(testClientId, testClientSecret) : new Application(clientId, clientSecret);
+    }
+
+    private record Application(String clientId, String clientSecret) {
     }
 
     /** Con credenciales y con el interruptor del admin prendido. Apagado, se conecta pegando el Access Token. */
@@ -79,7 +98,7 @@ public class MercadoPagoOAuthService {
     public String authorizationUrlFor(Long teacherProfileId) {
         requireEnabled();
         return authorizationUrl
-            + "?client_id=" + encode(clientId)
+            + "?client_id=" + encode(application().clientId())
             + "&response_type=code"
             + "&platform_id=mp"
             + "&state=" + encode(signState(teacherProfileId))
@@ -97,8 +116,9 @@ public class MercadoPagoOAuthService {
             .orElseThrow(() -> new IllegalArgumentException("Profesor no encontrado"));
 
         ObjectNode payload = objectMapper.createObjectNode();
-        payload.put("client_id", clientId);
-        payload.put("client_secret", clientSecret);
+        Application application = application();
+        payload.put("client_id", application.clientId());
+        payload.put("client_secret", application.clientSecret());
         payload.put("grant_type", "authorization_code");
         payload.put("code", code);
         payload.put("redirect_uri", redirectUri);
@@ -146,8 +166,9 @@ public class MercadoPagoOAuthService {
             return;
         }
         ObjectNode payload = objectMapper.createObjectNode();
-        payload.put("client_id", clientId);
-        payload.put("client_secret", clientSecret);
+        Application application = application();
+        payload.put("client_id", application.clientId());
+        payload.put("client_secret", application.clientSecret());
         payload.put("grant_type", "refresh_token");
         payload.put("refresh_token", profile.getMpRefreshToken());
         applyTokens(profile, mercadoPagoService.oauthToken(payload).body());

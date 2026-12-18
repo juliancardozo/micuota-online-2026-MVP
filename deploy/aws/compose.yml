@@ -38,6 +38,9 @@ services:
       MERCADOPAGO_CLIENT_ID:
       MERCADOPAGO_CLIENT_SECRET:
       MERCADOPAGO_WEBHOOK_SECRET:
+      MERCADOPAGO_TEST_CLIENT_ID:
+      MERCADOPAGO_TEST_CLIENT_SECRET:
+      MERCADOPAGO_TEST_WEBHOOK_SECRET:
       # Pagina de autorizacion del pais de la aplicacion; con la generica Mercado Pago pide elegir el pais.
       MERCADOPAGO_OAUTH_AUTHORIZATION_URL:
     # El heap es la mitad de este limite (docker-entrypoint.sh).
