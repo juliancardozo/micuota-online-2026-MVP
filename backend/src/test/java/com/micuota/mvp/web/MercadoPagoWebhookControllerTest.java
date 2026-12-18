@@ -19,6 +19,7 @@ import com.micuota.mvp.service.MercadoPagoPaymentDetails;
 import com.micuota.mvp.service.MercadoPagoService;
 import com.micuota.mvp.service.MercadoPagoWebhookTarget;
 import com.micuota.mvp.service.PaymentService;
+import com.micuota.mvp.service.PlatformSettingsService;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -47,11 +48,14 @@ class MercadoPagoWebhookControllerTest {
     @Mock
     private MercadoPagoService mercadoPagoService;
 
+    @Mock
+    private PlatformSettingsService platformSettingsService;
+
     private MercadoPagoWebhookController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new MercadoPagoWebhookController(paymentService, mercadoPagoService, objectMapper);
+        controller = new MercadoPagoWebhookController(paymentService, mercadoPagoService, objectMapper, platformSettingsService);
         ReflectionTestUtils.setField(controller, "webhookSecret", SECRET);
     }
 
@@ -84,6 +88,23 @@ class MercadoPagoWebhookControllerTest {
         assertThatThrownBy(() -> controller.receive(new HttpHeaders(), Map.of(), "{\"type\":\"payment\",\"data\":{\"id\":\"1\"}}"))
             .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(paymentService, mercadoPagoService);
+    }
+
+    @Test
+    void testApplicationSignatureIsAcceptedOnlyInTestMode() throws Exception {
+        // SECRET firma como la aplicacion de prueba; la real tiene otra clave.
+        ReflectionTestUtils.setField(controller, "webhookSecret", "real-application-key");
+        ReflectionTestUtils.setField(controller, "testWebhookSecret", SECRET);
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("x-request-id", "request-999");
+        headers.add("x-signature", "ts=1713389303,v1=" + signature("id:777;request-id:request-999;ts:1713389303;"));
+        String body = "{\"type\":\"subscription_authorized_payment\",\"data\":{\"id\":\"777\"}}";
+
+        when(platformSettingsService.isLive()).thenReturn(false);
+        assertThat(controller.receive(headers, Map.of(), body).getStatusCode().value()).isEqualTo(200);
+
+        when(platformSettingsService.isLive()).thenReturn(true);
+        assertThatThrownBy(() -> controller.receive(headers, Map.of(), body)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

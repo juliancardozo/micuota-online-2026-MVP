@@ -17,6 +17,7 @@ proveedor, nunca en el repositorio ni en un chat.
 | `APP_BASE_URL`, `APP_FRONTEND_BASE_URL` | SSM o `compose.yml` | No | Links y webhooks apuntan mal |
 | `MERCADOPAGO_WEBHOOK_SECRET` | SSM o `compose.yml` | Sí | **Ningún pago se acredita** |
 | `MERCADOPAGO_CLIENT_ID`, `MERCADOPAGO_CLIENT_SECRET` | SSM o `compose.yml` | Sí | No hay conexión por OAuth ni comisión |
+| `MERCADOPAGO_TEST_CLIENT_ID`, `MERCADOPAGO_TEST_CLIENT_SECRET`, `MERCADOPAGO_TEST_WEBHOOK_SECRET` | SSM | Sí | El modo prueba usa la aplicación real y Mercado Pago rechaza los pagos de prueba |
 | `RESEND_API_KEY`, `MAIL_FROM` | SSM o `compose.yml` | Sí / No | No salen los códigos de acceso |
 | `APP_MAIL_OPS_ALERT` | SSM o `compose.yml` | No | Nadie se entera de un cobro sin conciliar |
 | `APP_CRM_API_KEY` | SSM o `compose.yml` | Sí | CRM cerrado (correcto si no se usa) |

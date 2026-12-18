@@ -10,9 +10,12 @@ import com.micuota.mvp.service.MercadoPagoPaymentDetails;
 import com.micuota.mvp.service.MercadoPagoService;
 import com.micuota.mvp.service.MercadoPagoWebhookTarget;
 import com.micuota.mvp.service.PaymentService;
+import com.micuota.mvp.service.PlatformSettingsService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import javax.crypto.Mac;
@@ -36,11 +39,15 @@ public class MercadoPagoWebhookController {
     private final PaymentService paymentService;
     private final MercadoPagoService mercadoPagoService;
     private final ObjectMapper objectMapper;
+    private final PlatformSettingsService platformSettingsService;
 
     private static final Logger log = LoggerFactory.getLogger(MercadoPagoWebhookController.class);
 
     @Value("${app.payments.mercadopago.webhook-secret:}")
     private String webhookSecret;
+
+    @Value("${app.payments.mercadopago.test-webhook-secret:}")
+    private String testWebhookSecret;
 
     @Value("${app.payments.mercadopago.webhook-signature-required:false}")
     private boolean signatureRequired;
@@ -48,11 +55,13 @@ public class MercadoPagoWebhookController {
     public MercadoPagoWebhookController(
         PaymentService paymentService,
         MercadoPagoService mercadoPagoService,
-        ObjectMapper objectMapper
+        ObjectMapper objectMapper,
+        PlatformSettingsService platformSettingsService
     ) {
         this.paymentService = paymentService;
         this.mercadoPagoService = mercadoPagoService;
         this.objectMapper = objectMapper;
+        this.platformSettingsService = platformSettingsService;
     }
 
     @PostMapping
@@ -126,7 +135,8 @@ public class MercadoPagoWebhookController {
      * En desarrollo, sin secreto, se procesa igual porque el estado sale siempre de la API de Mercado Pago.
      */
     private void validateSignature(HttpHeaders headers, Map<String, String> queryParams, String dataId) {
-        if (webhookSecret == null || webhookSecret.isBlank()) {
+        List<String> secrets = acceptedSecrets();
+        if (secrets.isEmpty()) {
             if (signatureRequired) {
                 log.error("Webhook Mercado Pago rechazado: falta configurar MERCADOPAGO_WEBHOOK_SECRET");
                 throw new IllegalStateException("Webhook Mercado Pago sin secreto configurado");
@@ -146,13 +156,25 @@ public class MercadoPagoWebhookController {
             throw new IllegalArgumentException("Webhook Mercado Pago con x-signature invalida");
         }
 
-        String expected = hmacSha256(
-            signatureManifest(firstNonBlank(queryParams.get("data.id"), dataId), headers.getFirst("x-request-id"), ts),
-            webhookSecret
-        );
-        if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), v1.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8))) {
+        String manifest = signatureManifest(firstNonBlank(queryParams.get("data.id"), dataId), headers.getFirst("x-request-id"), ts);
+        byte[] received = v1.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8);
+        boolean valid = secrets.stream()
+            .anyMatch(secret -> MessageDigest.isEqual(hmacSha256(manifest, secret).getBytes(StandardCharsets.UTF_8), received));
+        if (!valid) {
             throw new IllegalArgumentException("Firma de webhook Mercado Pago invalida");
         }
+    }
+
+    // La clave de la aplicacion de prueba solo vale en modo prueba; la real vale siempre, por si llega un aviso tardio.
+    private List<String> acceptedSecrets() {
+        List<String> secrets = new ArrayList<>();
+        if (webhookSecret != null && !webhookSecret.isBlank()) {
+            secrets.add(webhookSecret);
+        }
+        if (testWebhookSecret != null && !testWebhookSecret.isBlank() && !platformSettingsService.isLive()) {
+            secrets.add(testWebhookSecret);
+        }
+        return secrets;
     }
 
     // Template oficial: id:[data.id];request-id:[x-request-id];ts:[ts]; — data.id en minusculas y se omite cada valor ausente.

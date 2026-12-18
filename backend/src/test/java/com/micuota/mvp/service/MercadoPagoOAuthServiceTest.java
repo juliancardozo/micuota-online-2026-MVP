@@ -49,6 +49,8 @@ class MercadoPagoOAuthServiceTest {
             objectMapper,
             "app-123",
             "secret-xyz",
+            "",
+            "",
             "https://api.micuota.online/api/mercadopago/oauth/callback",
             "https://auth.mercadopago.com/authorization",
             "test-secret",
@@ -66,10 +68,35 @@ class MercadoPagoOAuthServiceTest {
     @Test
     void isDisabledWithoutClientCredentials() {
         MercadoPagoOAuthService disabled = new MercadoPagoOAuthService(
-            mercadoPagoService, teacherProfileRepository, objectMapper, "", "", "https://x/callback", "https://auth", "s", settings
+            mercadoPagoService, teacherProfileRepository, objectMapper, "", "", "", "", "https://x/callback", "https://auth", "s", settings
         );
         assertThat(disabled.isEnabled()).isFalse();
         assertThatThrownBy(() -> disabled.authorizationUrlFor(1L)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void testModeUsesTheTestApplicationAndLiveModeTheRealOne() throws Exception {
+        MercadoPagoOAuthService both = new MercadoPagoOAuthService(
+            mercadoPagoService, teacherProfileRepository, objectMapper, "app-real", "secret-real", "app-test", "secret-test",
+            "https://x/callback", "https://auth", "s", settings
+        );
+        JsonNode tokens = objectMapper.readTree("{\"access_token\":\"APP_USR-oauth\"}");
+        when(mercadoPagoService.oauthToken(any(JsonNode.class)))
+            .thenReturn(new MercadoPagoService.MercadoPagoApiResponse(tokens.toString(), tokens));
+        TeacherProfile profile = new TeacherProfile();
+        profile.setMpRefreshToken("TG-refresh");
+
+        when(settings.isLive()).thenReturn(false);
+        assertThat(queryOf(both.authorizationUrlFor(7L))).containsEntry("client_id", "app-test");
+        both.refresh(profile);
+        when(settings.isLive()).thenReturn(true);
+        assertThat(queryOf(both.authorizationUrlFor(7L))).containsEntry("client_id", "app-real");
+        both.refresh(profile);
+
+        ArgumentCaptor<JsonNode> payload = ArgumentCaptor.forClass(JsonNode.class);
+        verify(mercadoPagoService, org.mockito.Mockito.times(2)).oauthToken(payload.capture());
+        assertThat(payload.getAllValues()).extracting(p -> p.path("client_secret").asText())
+            .containsExactly("secret-test", "secret-real");
     }
 
     @Test
