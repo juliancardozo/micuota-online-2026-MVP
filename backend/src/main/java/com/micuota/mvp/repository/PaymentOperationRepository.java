@@ -37,6 +37,15 @@ public interface PaymentOperationRepository extends JpaRepository<PaymentOperati
         """)
     List<Object[]> sumMarketplaceFeesByTenant(@Param("status") OperationStatus status);
 
+    // [tenantId, cantidad] de cobros pagados desde una fecha, con cualquier medio de pago.
+    @Query("""
+        select tp.user.tenant.id, count(op)
+        from PaymentOperation op, TeacherProfile tp
+        where op.teacherId = tp.id and op.status = :status and op.paidAt >= :from
+        group by tp.user.tenant.id
+        """)
+    List<Object[]> countPaidByTenantSince(@Param("status") OperationStatus status, @Param("from") OffsetDateTime from);
+
     // Bloqueo de fila (SELECT ... FOR UPDATE) para serializar webhooks concurrentes sobre la misma operacion.
     // Debe ser la primera lectura de la fila dentro de la transaccion para que el estado leido sea el ya commiteado.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

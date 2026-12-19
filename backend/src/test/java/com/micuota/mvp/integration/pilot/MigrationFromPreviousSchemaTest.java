@@ -30,8 +30,13 @@ class MigrationFromPreviousSchemaTest {
 
             sql.executeUpdate("update payment_operations set checkout_url = 'https://example.test/pago.html?operationId=' || id where id = 1");
 
+            sql.executeUpdate("""
+                insert into tenants (name, slug, created_at, take_rate_bps, advanced_dunning_fee_bps)
+                values ('Por defecto', 'por-defecto', now(), 350, 120), ('Con acuerdo', 'con-acuerdo', now(), 200, 50)
+                """);
+
             Flyway latest = Flyway.configure().dataSource(postgres.getPostgresDatabase()).load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
             latest.validate();
 
             try (ResultSet row = sql.executeQuery(
@@ -49,9 +54,18 @@ class MigrationFromPreviousSchemaTest {
                 links.next();
                 assertThat(links.getString(2)).isEqualTo("https://example.test");
             }
+            // Precio fijo: solo se lleva a cero la comision por defecto, no la acordada a mano.
+            try (ResultSet fees = sql.executeQuery("select take_rate_bps, advanced_dunning_fee_bps from tenants order by slug")) {
+                fees.next();
+                assertThat(fees.getInt(1)).isEqualTo(200);
+                assertThat(fees.getInt(2)).isEqualTo(50);
+                fees.next();
+                assertThat(fees.getInt(1)).isZero();
+                assertThat(fees.getInt(2)).isZero();
+            }
             // La version anterior no conoce las columnas nuevas y tiene que poder seguir creando cobros.
             assertThat(sql.executeUpdate(INSERT_AS_PREVIOUS_VERSION)).isEqualTo(1);
-            // Y su Flyway, que termina en V16, no tiene que rechazar una base en V17.
+            // Y su Flyway, que termina en V16, no tiene que rechazar una base mas nueva.
             Flyway.configure().dataSource(postgres.getPostgresDatabase()).target("16").load().validate();
         }
     }

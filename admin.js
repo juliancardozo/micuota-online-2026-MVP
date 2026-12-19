@@ -126,7 +126,7 @@
         <div class="stat stat-main"><p class="label">Comisión cobrada</p><ul class="money-lines value" style="font-size:1.6rem">${commission}</ul><p class="sub">Vía marketplace de Mercado Pago</p></div>
         <div class="stat"><p class="label">Cobrado por los profesionales</p><ul class="money-lines value" style="font-size:1.6rem">${totals}</ul><p class="sub muted">${o.paymentsPaid} ${o.paymentsPaid === 1 ? "cobro pagado" : "cobros pagados"}</p></div>
         <div class="stat"><p class="label">Cuentas</p><p class="value">${o.accounts}</p><p class="sub muted">${o.professionals} profesionales · ${o.students} alumnos</p></div>
-        <div class="stat"><p class="label">Conectados a Mercado Pago</p><p class="value">${o.professionalsConnectedViaOAuth}<span class="muted" style="font-size:1.1rem"> / ${o.professionals}</span></p><p class="sub muted">Con comisión activa</p></div>
+        <div class="stat"><p class="label">Conectados a Mercado Pago</p><p class="value">${o.professionalsConnectedViaOAuth}<span class="muted" style="font-size:1.1rem"> / ${o.professionals}</span></p><p class="sub muted">Profesionales</p></div>
       </div>
       <h2 class="section-title">Cobros</h2>
       <div class="card"><dl class="facts">
@@ -161,7 +161,7 @@
     }
     const q = state.filter.trim().toLowerCase();
     const list = state.tenants.filter((t) => !q || [t.tenantName, t.tenantSlug, t.contactName, t.contactEmail].some((v) => (v || "").toLowerCase().includes(q)));
-    let html = `<div class="view-head row-between"><div><h1>Cuentas y comisiones</h1><p>${state.tenants.length} ${state.tenants.length === 1 ? "cuenta" : "cuentas"}. La comisión se cobra solo en pagos únicos de profesionales conectados a Mercado Pago; los cambios aplican a los cobros nuevos.</p></div>
+    let html = `<div class="view-head row-between"><div><h1>Cuentas y planes</h1><p>${state.tenants.length} ${state.tenants.length === 1 ? "cuenta" : "cuentas"}. El plan normal es precio fijo con comisión 0. Si acordás una comisión con alguien, se cobra solo en pagos únicos por Mercado Pago y aplica a los cobros nuevos.</p></div>
         <button class="btn btn-sm" type="button" data-action="reload-accounts">${icons.refresh} Actualizar</button></div>
       <div class="field search"><label class="sr-only" for="acc-search">Buscar cuenta</label><input class="input" id="acc-search" type="search" placeholder="Buscar por nombre, email o código" value="${esc(state.filter)}" /></div>`;
     if (!list.length) {
@@ -173,6 +173,7 @@
         <dl class="facts">
           <dt>Alta</dt><dd>${esc(t.createdAt ? shortDate(t.createdAt) : "—")}</dd>
           <dt>Profesionales conectados</dt><dd>${t.professionalsConnectedViaOAuth} / ${t.professionals}</dd>
+          <dt>Pagados este mes</dt><dd>${t.paidThisMonth}${t.overFreePlan ? ' <span class="pill pill-warn">Pasó el límite gratis</span>' : ""}</dd>
           <dt>Cobros con comisión</dt><dd>${t.paymentsWithCommission}</dd>
           <dt>Comisión cobrada</dt><dd>${esc(Number(t.commissionCollected || 0).toLocaleString("es-UY", { maximumFractionDigits: 2 }))} <span class="muted small">(suma de todas las monedas)</span></dd>
           <dt>Comisión total por cobro</dt><dd>${percent(t.takeRateBps + (t.recoveryAutomationEnabled ? t.advancedDunningFeeBps : 0))}</dd>

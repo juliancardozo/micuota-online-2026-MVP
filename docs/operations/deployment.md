@@ -29,9 +29,9 @@ proveedor, nunca en el repositorio ni en un chat.
 Los secretos viven en SSM Parameter Store como `SecureString`, en `/micuota/NOMBRE`. Después de cambiar uno hay que
 volver a desplegar.
 
-## Sitio en AWS (en paralelo con Netlify)
+## Sitio en AWS
 
-Hasta cambiar el DNS, `micuota.online` lo sirve Netlify. `deploy/aws/site.yml` (stack `micuota-sitio`, us-east-1) crea el
+`micuota.online` sale de CloudFront desde el 19/12/2026; Netlify queda unos días como respaldo. `deploy/aws/site.yml` (stack `micuota-sitio`, us-east-1) crea el
 bucket privado, CloudFront, el certificado, los links cortos, los encabezados y el rol de publicación.
 
 - **Publicar:** el workflow *Site* corre al integrar en `main`, o a mano desde Actions sobre `main`.
@@ -50,14 +50,14 @@ El sitio y la API cambian juntos: el formato del link de pago es nuevo. Un sitio
 2. Respaldo de la base.
 3. Si la URL de la API cambia, actualizarla en `micuota-config.js`, `chatbot.js`, `session-telemetry.js` y en la CSP de
    `netlify.toml`.
-4. Pull request de `develop` a `main`. Al integrarlo, Netlify publica. La API se despliega a mano: Systems Manager →
+4. Pull request de `develop` a `main`. Al integrarlo, el workflow *Site* publica el sitio. La API se despliega a mano: Systems Manager →
    Session Manager → `micuota-api` → `sudo -i bash /opt/micuota/deploy/aws/deploy.sh main`.
 5. `tests/smoke_public.sh <url-api> https://micuota.online`
 6. Recorrido completo con una academia de prueba y Mercado Pago en modo prueba.
 
 ## Volver atrás
 
-- **Sitio:** Netlify → Deploys → último bueno → *Publish deploy*.
+- **Sitio:** revertir el commit en `main`; el workflow *Site* publica la versión anterior.
 - **API:** mismo comando con el commit anterior: `deploy.sh <sha>`. V17 solo agrega columnas y la versión anterior puede seguir escribiendo
   (probado). No hay que revertir la base.
 - **Volver atrás los dos juntos.** Los links emitidos con el formato nuevo no abren en la versión anterior.

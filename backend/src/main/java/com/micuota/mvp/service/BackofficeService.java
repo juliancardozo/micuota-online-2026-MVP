@@ -381,9 +381,9 @@ public class BackofficeService {
 
     private PaymentSettingsView toPaymentSettingsView(TeacherProfile profile, Tenant tenant) {
         String connection = !hasText(profile.getMpAccessToken()) ? "NONE" : profile.isMpOauthConnected() ? "OAUTH" : "MANUAL";
-        int feeBps = valueOrDefault(tenant.getTakeRateBps(), 350);
+        int feeBps = valueOrDefault(tenant.getTakeRateBps(), 0);
         if (Boolean.TRUE.equals(tenant.getRecoveryAutomationEnabled())) {
-            feeBps += valueOrDefault(tenant.getAdvancedDunningFeeBps(), 120);
+            feeBps += valueOrDefault(tenant.getAdvancedDunningFeeBps(), 0);
         }
         return new PaymentSettingsView(
             profile.getTransferAlias(),

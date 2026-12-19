@@ -575,7 +575,8 @@ public class PaymentService {
             : BigDecimal.ZERO;
         // Mercado Pago solo acepta marketplace_fee con el token OAuth de la aplicacion marketplace de MiCuota, y no en
         // las suscripciones (preapproval).
-        BigDecimal marketplaceFee = teacher.isMpOauthConnected() && flowType != PaymentFlowType.SUBSCRIPTION ? processingFee.add(advancedFee) : null;
+        BigDecimal marketplaceFee = teacher.isMpOauthConnected() && flowType != PaymentFlowType.SUBSCRIPTION
+            && processingFee.add(advancedFee).signum() > 0 ? processingFee.add(advancedFee) : null;
 
         TeacherProviderCredentials credentials = new TeacherProviderCredentials(
             teacher.getMpAccessToken(),
@@ -932,11 +933,11 @@ public class PaymentService {
 
     private int normalizeBps(Tenant tenant, boolean processingFee) {
         if (tenant == null) {
-            return processingFee ? 350 : 120;
+            return 0;
         }
         Integer configured = processingFee ? tenant.getTakeRateBps() : tenant.getAdvancedDunningFeeBps();
         if (configured == null || configured < 0) {
-            return processingFee ? 350 : 120;
+            return 0;
         }
         return configured;
     }

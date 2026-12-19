@@ -127,8 +127,8 @@ public class TenantAuthService {
         tenant.setSlug(slug);
         tenant.setCreatedAt(OffsetDateTime.now());
         tenant.setPlanCode("BASE");
-        tenant.setTakeRateBps(350);
-        tenant.setAdvancedDunningFeeBps(120);
+        tenant.setTakeRateBps(0);
+        tenant.setAdvancedDunningFeeBps(0);
         tenant.setRecoveryAutomationEnabled(false);
         tenant.setAdvancedAnalyticsEnabled(false);
         tenant.setIntegrationsEnabled(false);

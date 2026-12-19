@@ -1,6 +1,10 @@
 # Marketplace y comisiones
 
-MiCuota cobra su comision con el modelo marketplace de Mercado Pago: cada profesional conecta su cuenta
+El plan normal es **precio fijo, sin comisión**: gratis hasta `app.plan.free-paid-charges` cobros pagados por mes (10) y
+después `app.plan.monthly-price` (590 UYU). `GET /api/backoffice/plan` devuelve el uso del mes; pasarse no frena cobros y
+el cobro del plan todavía es manual. `landing.html` repite estos valores.
+
+La comisión por cuenta sigue disponible para acuerdos puntuales, con el modelo marketplace de Mercado Pago: cada profesional conecta su cuenta
 a la aplicacion de MiCuota por OAuth y cada cobro lleva un `marketplace_fee`. Mercado Pago acredita el pago
 en la cuenta del profesional y transfiere la comision a la cuenta duena de la aplicacion.
 
@@ -25,10 +29,11 @@ pegando su Access Token a mano (sin comision). Con el OAuth activo ya no se acep
 
 ## Calculo de la comision
 
-- `takeRateBps` del tenant (por defecto 350 = 3,5 %) sobre el monto del cobro.
-- Mas `advancedDunningFeeBps` (por defecto 120 = 1,2 %) si el tenant tiene la recuperacion automatica activa.
+- `takeRateBps` del tenant (por defecto 0; 350 = 3,5 %) sobre el monto del cobro.
+- Mas `advancedDunningFeeBps` (por defecto 0; 120 = 1,2 %) si el tenant tiene la recuperacion automatica activa.
 - Se envia como `marketplace_fee` solo en pagos unicos (`/checkout/preferences`) de profesionales conectados por OAuth.
   Las suscripciones (`/preapproval`) no admiten `marketplace_fee`: no se cobra comisión ni se descuenta del neto.
+- Con tasa 0 no se envía `marketplace_fee`.
 - Lo pedido queda en `payment_operations.marketplace_fee_amount`.
 
 El administrador ve y edita las tasas por tenant en `admin.html#cuentas`

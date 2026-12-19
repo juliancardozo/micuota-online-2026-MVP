@@ -36,14 +36,16 @@
       return false;
     }
     state.me = me;
-    const [payments, students, settings, recurring, platform] = await Promise.all([
+    const [payments, students, settings, recurring, platform, plan] = await Promise.all([
       api("/api/backoffice/payments"),
       api("/api/backoffice/users?role=STUDENT").catch(() => []),
       api("/api/backoffice/payment-settings").catch(() => null),
       api("/api/backoffice/recurring-charges").catch(() => []),
-      api("/api/public/platform", { auth: false }).catch(() => null)
+      api("/api/public/platform", { auth: false }).catch(() => null),
+      api("/api/backoffice/plan").catch(() => null)
     ]);
     state.recurring = recurring || [];
+    state.plan = plan;
     state.testMode = Boolean(platform && platform.testMode);
     state.payments = (payments || []).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     state.students = (students || []).slice().sort((a, b) => a.fullName.localeCompare(b.fullName, "es"));
@@ -370,7 +372,7 @@
           ${st.key === "paid" && p.paidMethod ? `<dt>Pagó con</dt><dd>${esc(methodLabel(p.paidMethod).replace(/^./, (c) => c.toUpperCase()))}</dd>` : ""}
           <dt>Creado</dt><dd>${esc(shortDate(p.createdAt))}</dd>
           ${p.dueAt && st.owes ? `<dt>Vence</dt><dd>${esc(shortDate(p.dueAt))}</dd>` : ""}
-          ${st.key === "paid" && !paidByHand(p) && p.mpNetReceivedAmount != null ? `<dt>Te queda</dt><dd>${esc(money(p.mpNetReceivedAmount, p.currency))}<br><span class="small muted" style="font-weight:400">después de las comisiones de Mercado Pago y MiCuota</span></dd>` : ""}
+          ${st.key === "paid" && !paidByHand(p) && p.mpNetReceivedAmount != null ? `<dt>Te queda</dt><dd>${esc(money(p.mpNetReceivedAmount, p.currency))}<br><span class="small muted" style="font-weight:400">después de ${Number(p.marketplaceFeeAmount) > 0 ? "las comisiones de Mercado Pago y MiCuota" : "la comisión de Mercado Pago"}</span></dd>` : ""}
           ${Number(p.mpRefundedAmount) > 0 ? `<dt>Devuelto</dt><dd>${esc(money(p.mpRefundedAmount, p.currency))}</dd>` : ""}
           ${reviewReason(p) ? `<dt>A revisar</dt><dd>${esc(reviewReason(p))}</dd>` : ""}
           <dt>Número</dt><dd>#${p.id}</dd>
@@ -770,7 +772,7 @@
         <div class="row-between"><h2 class="card-title" style="margin:0">Mercado Pago</h2>${mpPill}</div>
         <p class="muted" style="margin:8px 0 12px">Tarjeta, débito o saldo de Mercado Pago. <strong>El pago se marca solo</strong> y la plata va directo a tu cuenta. Permite cobros mensuales automáticos.</p>
         <a class="btn ${mpConnected() ? "" : "btn-mp"} btn-block" href="#mercadopago">${mpConnected() ? "Ver la conexión" : "Conectar Mercado Pago"}</a>
-        ${s.platformFeeBps ? `<p class="hint" style="margin-top:10px">MiCuota cobra ${feePercent(s.platformFeeBps)} de cada pago por Mercado Pago. Los otros medios no tienen comisión.</p>` : ""}
+        ${s.platformFeeBps ? `<p class="hint" style="margin-top:10px">MiCuota cobra ${feePercent(s.platformFeeBps)} de cada pago por Mercado Pago. Los otros medios no tienen comisión.</p>` : `<p class="hint" style="margin-top:10px">MiCuota no te cobra comisión. Mercado Pago descuenta la suya.</p>`}
       </div>
       <form class="card" id="methods-form" novalidate>
         <h2 class="card-title">Transferencia o depósito</h2>
@@ -840,7 +842,7 @@
     const connected = mpConnected();
     const oauthAvailable = Boolean(settings.mercadoPagoOAuthAvailable);
     const viaOAuth = settings.mercadoPagoConnection === "OAUTH";
-    const feeNotice = `<div class="notice" style="margin-top:14px">${icons.lock}<p class="small">Cada pago va directo a tu cuenta de Mercado Pago. MiCuota cobra <strong>${feePercent(settings.platformFeeBps)} de cada pago</strong>: Mercado Pago lo descuenta solo, no tenés que transferirnos nada.</p></div>`;
+    const feeNotice = `<div class="notice" style="margin-top:14px">${icons.lock}<p class="small">Cada pago va directo a tu cuenta de Mercado Pago. ${settings.platformFeeBps ? `MiCuota cobra <strong>${feePercent(settings.platformFeeBps)} de cada pago</strong>: Mercado Pago lo descuenta solo, no tenés que transferirnos nada.` : "<strong>MiCuota no te cobra comisión.</strong> Mercado Pago descuenta la suya."}</p></div>`;
     const country = store.get("micuota.mpCountry", "uy");
     const domain = { uy: "mercadopago.com.uy", ar: "mercadopago.com.ar" }[country] || "mercadopago.com.uy";
     let html = `<a class="back" href="#medios">${icons.arrowLeft} Cómo te pagan</a>
@@ -949,6 +951,22 @@
   }
 
   /* ---------------- Mi cuenta ---------------- */
+  // Precio fijo: pasarse del limite gratis no frena ningun cobro.
+  function planCard() {
+    const plan = state.plan;
+    if (!plan) return "";
+    const price = money(plan.monthlyPrice, plan.currency);
+    const used = Math.min(100, (plan.paidThisMonth / plan.freePerMonth) * 100);
+    return `<h2 class="section-title">Tu plan</h2>
+      <div class="card">
+        <p style="margin:0"><strong>${plan.paidThisMonth} ${plan.paidThisMonth === 1 ? "cobro pagado" : "cobros pagados"} en ${esc(monthName())}</strong></p>
+        <div class="progress" aria-hidden="true" style="margin:10px 0"><span style="width:${used}%"></span></div>
+        <p class="muted small" style="margin:0">${plan.overFree
+          ? `Pasaste los ${plan.freePerMonth} gratis: te corresponde el plan de ${esc(price)} por mes. Tus cobros siguen funcionando y te escribimos antes de cobrarte.`
+          : `Hasta ${plan.freePerMonth} por mes es gratis. Después, ${esc(price)} por mes, sin comisión.`}</p>
+      </div>`;
+  }
+
   function renderAccount() {
     const s = state.settings || {};
     const theme = store.get("micuota.theme", "auto");
@@ -971,6 +989,7 @@
         ${settingRow("#medios", "wallet", "Cómo te pagan", methods.length ? methods.join(" · ") : "Todavía sin elegir")}
         ${settingRow("#mercadopago", "link", "Mercado Pago", mpConnected() ? "Los pagos se marcan solos" : "Conectalo para cobrar con tarjeta", mpPill)}
       </ul>
+      ${planCard()}
       <h2 class="section-title">Pantalla</h2>
       <div class="card">
         <fieldset class="choice-group choice-grid-2" style="grid-template-columns:repeat(3,1fr)"><legend>Colores</legend>

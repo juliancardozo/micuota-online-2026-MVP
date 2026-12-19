@@ -35,7 +35,10 @@
         "operatingSystem": "Web",
         "url": "https://micuota.online/",
         "description": "Cobros únicos y periódicos por WhatsApp para profesionales independientes, con Mercado Pago, transferencia, giro o efectivo.",
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "UYU" }
+        "offers": [
+          { "@type": "Offer", "name": "Hasta 10 cobros pagados por mes", "price": "0", "priceCurrency": "UYU" },
+          { "@type": "Offer", "name": "Desde el cobro 11, por mes", "price": "590", "priceCurrency": "UYU" }
+        ]
       }
     </script>
   </head>
@@ -47,6 +50,7 @@
         <a class="brand" href="/landing.html"><img src="/assets/micuota-mate-mark.png" alt="" width="36" height="36" />MiCuota</a>
         <nav class="row" aria-label="Principal">
           <a class="lp-nav-link" href="#como-funciona">Cómo funciona</a>
+          <a class="lp-nav-link" href="#casos">Tu caso</a>
           <a class="lp-nav-link" href="#precio">Precio</a>
           <a class="btn btn-sm" href="/cuenta.html#entrar">Entrar</a>
         </nav>
@@ -66,7 +70,7 @@
               <a class="btn btn-ghost btn-lg" href="#como-funciona">Ver cómo funciona</a>
             </div>
             <ul class="ticks" aria-label="Ventajas">
-              <li>Gratis para empezar</li>
+              <li>Gratis para empezar, sin tarjeta</li>
               <li>La plata va directo a vos, sin intermediarios</li>
               <li>Sin contratos</li>
             </ul>
@@ -142,8 +146,162 @@
         </div>
       </section>
 
+      <!-- COMO COBRAS VOS: solo casos que hoy se arman con la app -->
+      <section class="section" id="casos">
+        <div class="container">
+          <h2 class="center">¿Cómo cobrás vos?</h2>
+          <p class="center muted lead-sm">Hermanos, becas, señas, paquetes: casi todo se arma con un concepto, un monto y cada cuánto.</p>
+          <div class="case-tabs" role="tablist" aria-label="Casos de cobro" hidden>
+            <button type="button" class="case-tab" role="tab" id="tab-frecuencia" aria-controls="casos-frecuencia" aria-selected="true">¿Cada cuánto cobrás?</button>
+            <button type="button" class="case-tab" role="tab" id="tab-quien" aria-controls="casos-quien" aria-selected="false" tabindex="-1">¿Quién te paga?</button>
+            <button type="button" class="case-tab" role="tab" id="tab-cuanto" aria-controls="casos-cuanto" aria-selected="false" tabindex="-1">¿Cuánto cobrás?</button>
+            <button type="button" class="case-tab" role="tab" id="tab-cambios" aria-controls="casos-cambios" aria-selected="false" tabindex="-1">¿Y si algo cambia?</button>
+          </div>
+          <section class="case-panel" id="casos-frecuencia" aria-labelledby="h-frecuencia">
+            <h3 id="h-frecuencia">¿Cada cuánto cobrás?</h3>
+            <div class="case-grid">
+              <article class="case">
+                <h4>Sesión o clase suelta</h4>
+                <p class="muted">Cobrás cada encuentro por separado.</p>
+                <ol><li>Elegís a la persona.</li><li>Concepto: «Sesión del martes».</li><li>Marcás <strong>Una sola vez</strong>.</li></ol>
+                <p class="cp-label">Así queda el cobro</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Julieta</span><span class="cp-what">Sesión del martes</span><strong class="cp-amount">$ 1.800</strong></li>
+                </ul>
+              </article>
+              <article class="case">
+                <h4>La cuota de todos los meses</h4>
+                <p class="muted">El mismo monto, mes a mes.</p>
+                <ol><li>Concepto: «Curso de inglés».</li><li>Marcás <strong>Todos los meses</strong>.</li><li>Cada mes le mandamos el cobro nuevo por email.</li></ol>
+                <p class="cp-label">Así queda el cobro</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Mateo</span><span class="cp-what">Curso de inglés</span><strong class="cp-amount">$ 2.200</strong><span class="cp-tag">Todos los meses</span></li>
+                </ul>
+                <p class="case-note">Para transferencia, giro o efectivo.</p>
+              </article>
+              <article class="case">
+                <h4>Paquete o trimestre adelantado</h4>
+                <p class="muted">Te pagan varias clases juntas.</p>
+                <ol><li>Ponés cuántas son en el concepto.</li><li>El monto es el total del paquete.</li><li>Marcás <strong>Una sola vez</strong>.</li></ol>
+                <p class="cp-label">Así queda el cobro</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Camila</span><span class="cp-what">4 clases de guitarra</span><strong class="cp-amount">$ 3.000</strong></li>
+                </ul>
+                <p class="case-note">Cuántas clases quedan lo llevás vos.</p>
+              </article>
+            </div>
+          </section>
+          <section class="case-panel" id="casos-quien" aria-labelledby="h-quien">
+            <h3 id="h-quien">¿Quién te paga?</h3>
+            <div class="case-grid">
+              <article class="case">
+                <h4>Un grupo o taller</h4>
+                <p class="muted">Cada persona paga lo suyo.</p>
+                <ol><li>Creás un cobro por persona.</li><li>Usás el mismo concepto en todos.</li><li>En <strong>Clientes</strong> ves quién está al día.</li></ol>
+                <p class="cp-label">Así quedan los cobros</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Ana</span><span class="cp-what">Grupo de diciembre</span><strong class="cp-amount">$ 2.400</strong><span class="cp-tag is-paid">Pagado</span></li>
+                  <li><span class="cp-who">Diego</span><span class="cp-what">Grupo de diciembre</span><strong class="cp-amount">$ 2.400</strong><span class="cp-tag">Sin pagar</span></li>
+                </ul>
+              </article>
+              <article class="case">
+                <h4>Hermanos, un solo pago</h4>
+                <p class="muted">Una familia, varias cuotas.</p>
+                <ol><li>El cliente es quien paga.</li><li>En el concepto ponés los nombres.</li><li>Sumás todo en un solo monto.</li></ol>
+                <p class="cp-label">Así queda el cobro</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Verónica</span><span class="cp-what">Cuota de Juan y Sofía</span><strong class="cp-amount">$ 4.000</strong></li>
+                </ul>
+              </article>
+              <article class="case">
+                <h4>Paga otra persona o una empresa</h4>
+                <p class="muted">Quien asiste no es quien paga.</p>
+                <ol><li>Agregás como cliente a quien paga.</li><li>En el concepto aclarás para quién es.</li><li>Le mandás el link a quien paga.</li></ol>
+                <p class="cp-label">Así queda el cobro</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Estudio Norte</span><span class="cp-what">Taller de Marcela</span><strong class="cp-amount">$ 6.500</strong></li>
+                </ul>
+              </article>
+            </div>
+          </section>
+          <section class="case-panel" id="casos-cuanto" aria-labelledby="h-cuanto">
+            <h3 id="h-cuanto">¿Cuánto cobrás?</h3>
+            <div class="case-grid">
+              <article class="case">
+                <h4>Precio distinto, beca o arancel social</h4>
+                <p class="muted">No todos pagan lo mismo.</p>
+                <ol><li>Ponés el monto que acordaste con cada uno.</li><li>El concepto puede ser igual para todos.</li><li>Cada persona recibe su propio link.</li></ol>
+                <p class="cp-label">Así quedan los cobros</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Inés</span><span class="cp-what">Sesión</span><strong class="cp-amount">$ 1.800</strong></li>
+                  <li><span class="cp-who">Pablo</span><span class="cp-what">Sesión</span><strong class="cp-amount">$ 900</strong></li>
+                </ul>
+              </article>
+              <article class="case">
+                <h4>Seña y saldo</h4>
+                <p class="muted">Una parte ahora y el resto después.</p>
+                <ol><li>Creás un cobro por la seña.</li><li>Creás otro por el saldo.</li><li>Mandás el segundo cuando corresponda.</li></ol>
+                <p class="cp-label">Así quedan los cobros</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Marcela</span><span class="cp-what">Seña · Proyecto</span><strong class="cp-amount">$ 8.000</strong><span class="cp-tag is-paid">Pagado</span></li>
+                  <li><span class="cp-who">Marcela</span><span class="cp-what">Saldo · Proyecto</span><strong class="cp-amount">$ 20.000</strong><span class="cp-tag">Sin pagar</span></li>
+                </ul>
+              </article>
+              <article class="case">
+                <h4>Inscripción más cuota</h4>
+                <p class="muted">Un pago inicial y después la mensualidad.</p>
+                <ol><li>Creás la inscripción, <strong>Una sola vez</strong>.</li><li>Creás la cuota, <strong>Todos los meses</strong>.</li><li>Cada una se paga y se ve por separado.</li></ol>
+                <p class="cp-label">Así quedan los cobros</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Renata</span><span class="cp-what">Inscripción</span><strong class="cp-amount">$ 1.200</strong><span class="cp-tag">Una sola vez</span></li>
+                  <li><span class="cp-who">Renata</span><span class="cp-what">Cuota del taller</span><strong class="cp-amount">$ 2.500</strong><span class="cp-tag">Todos los meses</span></li>
+                </ul>
+                <p class="case-note">La cuota mensual, por transferencia, giro o efectivo.</p>
+              </article>
+            </div>
+          </section>
+          <section class="case-panel" id="casos-cambios" aria-labelledby="h-cambios">
+            <h3 id="h-cambios">¿Y si algo cambia?</h3>
+            <div class="case-grid">
+              <article class="case">
+                <h4>Faltó sin avisar</h4>
+                <p class="muted">Cobrás la inasistencia, si así lo acordaron.</p>
+                <ol><li>Creás un cobro aparte.</li><li>Concepto: «Inasistencia del 12/12».</li><li>El monto puede ser todo o una parte.</li></ol>
+                <p class="cp-label">Así queda el cobro</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Martín</span><span class="cp-what">Inasistencia del 12/12</span><strong class="cp-amount">$ 900</strong></li>
+                </ul>
+              </article>
+              <article class="case">
+                <h4>Te pagó en mano</h4>
+                <p class="muted">Efectivo, giro o transferencia.</p>
+                <ol><li>Entrás al cobro.</li><li>Tocás <strong>Ya me pagó</strong> y elegís cómo.</li><li>Tu cliente ve el comprobante en su link.</li></ol>
+                <p class="cp-label">Así queda el cobro</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Laura</span><span class="cp-what">Clase de matemática</span><strong class="cp-amount">$ 900</strong><span class="cp-tag is-paid">Pagado · Efectivo</span></li>
+                </ul>
+              </article>
+              <article class="case">
+                <h4>Aumentó la cuota</h4>
+                <p class="muted">El mes que viene vale más.</p>
+                <ol><li>Abrís el cobro mensual.</li><li>Tocás <strong>Dejar de cobrar todos los meses</strong>.</li><li>Creás uno nuevo con el monto nuevo.</li></ol>
+                <p class="cp-label">Así queda el cobro</p>
+                <ul class="case-preview">
+                  <li><span class="cp-who">Mateo</span><span class="cp-what">Curso de inglés</span><strong class="cp-amount">$ 2.500</strong><span class="cp-tag">Todos los meses</span></li>
+                </ul>
+                <p class="case-note">Los cobros que ya mandaste no cambian.</p>
+              </article>
+            </div>
+          </section>
+          <div class="case-missing">
+            <p><strong>¿Tu caso no está?</strong> Contanos cómo cobrás y te decimos cómo armarlo, o si todavía no se puede.</p>
+            <a class="btn" href="mailto:hola@micuota.online?subject=Mi%20forma%20de%20cobrar">Contanos tu caso</a>
+          </div>
+        </div>
+      </section>
+
       <!-- ANTES / DESPUES -->
-      <section class="section">
+      <section class="section section-soft">
         <div class="container">
           <h2 class="center">Lo que se termina</h2>
           <div class="compare">
@@ -170,28 +328,30 @@
       </section>
 
       <!-- PRECIO -->
-      <section class="section section-soft" id="precio">
+      <section class="section" id="precio">
         <div class="container">
-          <h2 class="center">Un precio simple</h2>
+          <h2 class="center">Lo que cobrás es tuyo</h2>
+          <p class="center muted lead-sm">Empezás gratis y sin poner tarjeta. Si crecés, pagás un precio fijo, sin porcentaje.</p>
           <div class="price-card">
-            <p class="price-tag">Gratis</p>
-            <p class="price-sub">para crear tu cuenta y tus cobros</p>
+            <p class="price-tag">Gratis para empezar</p>
+            <p class="price-sub">y sigue gratis hasta 10 cobros pagados por mes</p>
             <hr class="divider" />
-            <p class="price-fee"><strong>3,5%</strong> solo de los cobros pagados por Mercado Pago</p>
+            <p class="price-fee">Desde el cobro 11, <strong>$ 590</strong> por mes</p>
+            <p class="price-sub">pesos uruguayos, cobres lo que cobres</p>
             <ul class="ticks ticks-col">
-              <li>Sin mensualidad, sin contratos</li>
-              <li>Transferencia, giro y efectivo: sin comisión</li>
+              <li><strong>0% de comisión de MiCuota</strong></li>
+              <li>Si te pasás, tus cobros siguen andando y te avisamos antes de cobrarte</li>
               <li>Cobros únicos y cuotas mensuales</li>
-              <li>WhatsApp, link y QR</li>
+              <li>WhatsApp, link y QR, sin contratos</li>
             </ul>
             <a class="btn btn-primary btn-lg btn-block" href="/cuenta.html#crear" data-cta="pricing">Empezar gratis</a>
-            <p class="hint center" style="margin-top:10px">Mercado Pago cobra su comisión habitual aparte.</p>
+            <p class="hint center" style="margin-top:10px">Si cobrás con Mercado Pago, ellos descuentan su propia comisión.</p>
           </div>
         </div>
       </section>
 
       <!-- FAQ -->
-      <section class="section">
+      <section class="section section-soft">
         <div class="container narrow">
           <h2 class="center">Preguntas frecuentes</h2>
           <div class="faq">
@@ -199,7 +359,8 @@
             <details><summary>¿La plata pasa por MiCuota?</summary><p>No. Cada pago va directo a vos: a tu Mercado Pago, a tu cuenta bancaria o en mano. MiCuota solo arma el link y te muestra quién pagó.</p></details>
             <details><summary>¿Y si mi cliente no usa Mercado Pago?</summary><p>Puede pagar con tarjeta sin crear cuenta, o por transferencia, giro o efectivo: en el link ve todas las formas que aceptás.</p></details>
             <details><summary>¿Cómo sé quién me pagó?</summary><p>Si paga con Mercado Pago, nos avisa y se marca <strong>Pagado</strong> solo. Si te paga por transferencia, giro o efectivo, tocás «Ya me pagó» y queda registrado con el medio y la fecha.</p></details>
-            <details><summary>¿Puedo cobrar una cuota todos los meses?</summary><p>Sí. Elegís “Todos los meses”, tu cliente lo autoriza una vez y Mercado Pago le cobra solo cada mes. Lo puede cancelar cuando quiera.</p></details>
+            <details><summary>¿Puedo cobrar una cuota todos los meses?</summary><p>Sí. Si te pagan por transferencia, giro o efectivo, elegís «Todos los meses» y cada mes le mandamos el cobro nuevo por email. El débito automático con Mercado Pago todavía está en prueba.</p></details>
+            <details><summary>¿Qué cuenta como cobro pagado?</summary><p>Cada cobro que queda <strong>Pagado</strong> en el mes, con cualquier forma de pago. Los que creás y nadie paga no cuentan.</p></details>
           </div>
         </div>
       </section>
@@ -231,6 +392,37 @@
     </div>
 
     <script>
+      // Casos: sin JavaScript se ven todos; con JavaScript, un grupo por vez.
+      (function () {
+        var list = document.querySelector(".case-tabs");
+        if (!list) return;
+        var tabs = Array.prototype.slice.call(list.querySelectorAll("[role=tab]"));
+        function select(tab, focus) {
+          tabs.forEach(function (t) {
+            var on = t === tab;
+            var panel = document.getElementById(t.getAttribute("aria-controls"));
+            t.setAttribute("aria-selected", String(on));
+            t.tabIndex = on ? 0 : -1;
+            panel.hidden = !on;
+            panel.setAttribute("role", "tabpanel");
+            panel.setAttribute("aria-labelledby", t.id);
+          });
+          if (focus) tab.focus();
+        }
+        tabs.forEach(function (t, i) {
+          t.addEventListener("click", function () { select(t); });
+          t.addEventListener("keydown", function (e) {
+            var next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+            if (next === undefined) return;
+            e.preventDefault();
+            select(tabs[(next + tabs.length) % tabs.length], true);
+          });
+        });
+        list.hidden = false;
+        document.getElementById("casos").classList.add("has-tabs");
+        select(tabs[0]);
+      })();
+
       // CTA fijo en celular: aparece cuando el boton del hero ya no se ve.
       (function () {
         var hero = document.querySelector(".hero-cta");

@@ -26,17 +26,20 @@ public class AdminBillingService {
     private final TeacherProfileRepository teacherProfileRepository;
     private final PaymentOperationRepository paymentOperationRepository;
     private final UserRepository userRepository;
+    private final PlanService planService;
 
     public AdminBillingService(
         TenantRepository tenantRepository,
         TeacherProfileRepository teacherProfileRepository,
         PaymentOperationRepository paymentOperationRepository,
-        UserRepository userRepository
+        UserRepository userRepository,
+        PlanService planService
     ) {
         this.tenantRepository = tenantRepository;
         this.teacherProfileRepository = teacherProfileRepository;
         this.paymentOperationRepository = paymentOperationRepository;
         this.userRepository = userRepository;
+        this.planService = planService;
     }
 
     @Transactional(readOnly = true)
@@ -45,10 +48,11 @@ public class AdminBillingService {
         for (Object[] row : paymentOperationRepository.sumMarketplaceFeesByTenant(OperationStatus.SUCCESS)) {
             fees.put((Long) row[0], row);
         }
+        Map<Long, Long> paid = planService.paidThisMonthByTenant();
         return tenantRepository.findAll().stream()
             .filter(tenant -> !PlatformAdminSeeder.PLATFORM_TENANT_SLUG.equals(tenant.getSlug()))
             .sorted(Comparator.comparing(Tenant::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-            .map(tenant -> toView(tenant, fees.get(tenant.getId())))
+            .map(tenant -> toView(tenant, fees.get(tenant.getId()), planService.toView(paid.getOrDefault(tenant.getId(), 0L))))
             .toList();
     }
 
@@ -77,10 +81,10 @@ public class AdminBillingService {
             .filter(row -> saved.getId().equals(row[0]))
             .findFirst()
             .orElse(null);
-        return toView(saved, fee);
+        return toView(saved, fee, planService.usage(saved.getId()));
     }
 
-    private AdminTenantBillingView toView(Tenant tenant, Object[] fee) {
+    private AdminTenantBillingView toView(Tenant tenant, Object[] fee, PlanUsageView plan) {
         User contact = userRepository.findByTenantIdOrderByFullNameAsc(tenant.getId()).stream()
             .filter(user -> user.getRole() == UserRole.TEACHER || user.getRole() == UserRole.TENANT_ADMIN)
             .min(Comparator.comparing((User user) -> user.getRole() == UserRole.TEACHER ? 0 : 1).thenComparing(User::getId))
@@ -97,13 +101,15 @@ public class AdminBillingService {
             contact == null ? null : contact.getEmail(),
             AdminAnalyticsService.mercadoPagoConnection(profiles),
             tenant.getPlanCode() == null ? "BASE" : tenant.getPlanCode(),
-            tenant.getTakeRateBps() == null ? 350 : tenant.getTakeRateBps(),
-            tenant.getAdvancedDunningFeeBps() == null ? 120 : tenant.getAdvancedDunningFeeBps(),
+            tenant.getTakeRateBps() == null ? 0 : tenant.getTakeRateBps(),
+            tenant.getAdvancedDunningFeeBps() == null ? 0 : tenant.getAdvancedDunningFeeBps(),
             Boolean.TRUE.equals(tenant.getRecoveryAutomationEnabled()),
             profiles.size(),
             profiles.stream().filter(TeacherProfile::isMpOauthConnected).count(),
             fee == null ? 0 : ((Number) fee[2]).longValue(),
-            fee == null ? BigDecimal.ZERO : new BigDecimal(fee[1].toString())
+            fee == null ? BigDecimal.ZERO : new BigDecimal(fee[1].toString()),
+            plan.paidThisMonth(),
+            plan.overFree()
         );
     }
 }

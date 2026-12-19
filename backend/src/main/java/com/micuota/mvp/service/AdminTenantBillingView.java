@@ -18,6 +18,8 @@ public record AdminTenantBillingView(
     long professionals,
     long professionalsConnectedViaOAuth,
     long paymentsWithCommission,
-    BigDecimal commissionCollected
+    BigDecimal commissionCollected,
+    long paidThisMonth,
+    boolean overFreePlan
 ) {
 }

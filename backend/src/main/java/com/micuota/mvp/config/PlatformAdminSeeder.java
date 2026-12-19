@@ -100,8 +100,8 @@ public class PlatformAdminSeeder implements CommandLineRunner {
             t.setSlug(PLATFORM_TENANT_SLUG);
             t.setCreatedAt(OffsetDateTime.now());
             t.setPlanCode("BASE");
-            t.setTakeRateBps(350);
-            t.setAdvancedDunningFeeBps(120);
+            t.setTakeRateBps(0);
+            t.setAdvancedDunningFeeBps(0);
             t.setRecoveryAutomationEnabled(false);
             t.setAdvancedAnalyticsEnabled(false);
             t.setIntegrationsEnabled(false);
