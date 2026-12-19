@@ -12,6 +12,10 @@ MiCuota ayuda a profesores y profesionales independientes a cobrar pagos recurre
 - Terapia semanal: alumno/paciente paga una sesión o cuota recurrente con link/QR.
 - Clases semanales (guitarra, idiomas, etc.): pago rápido al llegar o al salir escaneando un QR.
 
+## Precio
+- Gratis hasta 10 cobros pagados por mes. Desde el cobro 11, $ 590 (UYU) por mes. Sin comisión de MiCuota.
+- Mercado Pago descuenta su propia comisión a quien cobra con Mercado Pago.
+
 ## URLs públicas
 - Landing: https://micuota.online/
 - Demo de pago: https://micuota.online/pago.html

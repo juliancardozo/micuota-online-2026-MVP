@@ -27,6 +27,8 @@ import com.micuota.mvp.service.RecurringChargeService;
 import com.micuota.mvp.service.ProfessorDashboardView;
 import com.micuota.mvp.service.SaveStudentBankAccountRequest;
 import com.micuota.mvp.service.StudentDashboardView;
+import com.micuota.mvp.service.PlanService;
+import com.micuota.mvp.service.PlanUsageView;
 import com.micuota.mvp.service.StudentBankAccountService;
 import com.micuota.mvp.service.StudentBankAccountView;
 import io.swagger.v3.oas.annotations.Operation;
@@ -60,6 +62,7 @@ public class BackofficeController {
     private final LaunchpadService launchpadService;
     private final StudentBankAccountService studentBankAccountService;
     private final RecurringChargeService recurringChargeService;
+    private final PlanService planService;
 
     public BackofficeController(
         AuthSessionService authSessionService,
@@ -68,7 +71,8 @@ public class BackofficeController {
         PaymentKpiService paymentKpiService,
         LaunchpadService launchpadService,
         StudentBankAccountService studentBankAccountService,
-        RecurringChargeService recurringChargeService
+        RecurringChargeService recurringChargeService,
+        PlanService planService
     ) {
         this.authSessionService = authSessionService;
         this.backofficeService = backofficeService;
@@ -77,6 +81,7 @@ public class BackofficeController {
         this.launchpadService = launchpadService;
         this.studentBankAccountService = studentBankAccountService;
         this.recurringChargeService = recurringChargeService;
+        this.planService = planService;
     }
 
     @PostMapping("/users")
@@ -291,6 +296,14 @@ public class BackofficeController {
         AuthSessionService.SessionContext session = authSessionService.requireSession(token);
         requireTenantAdminOrTeacher(session);
         return launchpadService.buildTenantLaunchpad(session.tenantId());
+    }
+
+    @GetMapping("/plan")
+    @Operation(summary = "Uso del plan", description = "Cobros pagados en el mes, limite gratis y precio fijo mensual.")
+    public PlanUsageView plan(@RequestHeader("X-Auth-Token") String token) {
+        AuthSessionService.SessionContext session = authSessionService.requireSession(token);
+        requireTenantAdminOrTeacher(session);
+        return planService.usage(session.tenantId());
     }
 
     @GetMapping("/payment-settings")

@@ -110,6 +110,9 @@ class PilotFlowIntegrationTest {
     @Test
     void academyGetsPaidAndReconciledWithoutTechnicalHelp() throws Exception {
         Academy academy = newAcademy();
+        // Acuerdo puntual con comision: el reparto sigue funcionando aunque el plan normal sea 0 %.
+        jdbc.update("update tenants set take_rate_bps = 350 where id = (select tenant_id from users where email = ?)",
+            "academia" + academy.collectorId + "@example.test");
         JsonNode operation = charge(academy, "10000.00", "ARS");
 
         assertThat(operation.path("status").asText()).isEqualTo("CREATED");
@@ -127,6 +130,48 @@ class PilotFlowIntegrationTest {
         assertThat(paid.path("status").asText()).isEqualTo("SUCCESS");
         assertThat(paid.path("reconciliationStatus").asText()).isEqualTo("MATCHED");
         assertThat(paid.path("mpNetReceivedAmount").decimalValue()).isEqualByComparingTo("8888.91");
+    }
+
+    @Test
+    void fixedPricePlanTakesNoCommissionAndCountsPaidChargesOfAnyMethod() throws Exception {
+        Academy academy = newAcademy();
+        Academy other = newAcademy();
+        JsonNode withMercadoPago = charge(academy, "10000.00", "ARS");
+        JsonNode preference = MERCADO_PAGO.preferences.stream()
+            .filter(node -> node.path("external_reference").asText().equals(withMercadoPago.path("externalReference").asText()))
+            .findFirst().orElseThrow();
+        assertThat(preference.has("marketplace_fee")).isFalse();
+        assertThat(withMercadoPago.path("netAmountForTeacher").decimalValue()).isEqualByComparingTo("10000.00");
+        assertThat(withMercadoPago.path("marketplaceFeeAmount").isNull()).isTrue();
+        assertThat(ok(get("/api/backoffice/payment-settings", academy.session)).path("platformFeeBps").asInt()).isZero();
+        assertThat(ok(get("/api/backoffice/plan", academy.session)).path("paidThisMonth").asInt()).isZero();
+
+        assertThat(webhook(withMercadoPago, approvedPayment(academy, withMercadoPago, "10000.00", "ARS")).statusCode()).isEqualTo(200);
+        for (int i = 0; i < 9; i++) {
+            payByHand(academy, i);
+        }
+        JsonNode atTheLimit = ok(get("/api/backoffice/plan", academy.session));
+        assertThat(atTheLimit.path("paidThisMonth").asInt()).isEqualTo(10);
+        assertThat(atTheLimit.path("overFree").asBoolean()).isFalse();
+
+        // El cobro 11 pasa el limite y se puede crear y cobrar igual.
+        payByHand(academy, 10);
+        JsonNode over = ok(get("/api/backoffice/plan", academy.session));
+        assertThat(over.path("overFree").asBoolean()).isTrue();
+        assertThat(over.path("monthlyPrice").decimalValue()).isEqualByComparingTo("590");
+
+        // Lo pagado en meses anteriores no cuenta, y cada cuenta ve solo lo suyo.
+        jdbc.update("update payment_operations set paid_at = paid_at - interval '40 days' where id = ?", withMercadoPago.path("id").asLong());
+        assertThat(ok(get("/api/backoffice/plan", academy.session)).path("paidThisMonth").asInt()).isEqualTo(10);
+        assertThat(ok(get("/api/backoffice/plan", other.session)).path("paidThisMonth").asInt()).isZero();
+        assertThat(get("/api/backoffice/plan", "sesion-invalida").statusCode()).isGreaterThanOrEqualTo(400);
+    }
+
+    private void payByHand(Academy academy, int n) throws Exception {
+        ObjectNode body = chargeBody(academy, (1000 + n) + ".00", "ARS").put("provider", "MANUAL");
+        JsonNode operation = ok(post("/api/backoffice/payments/one-time", academy.session, body, Map.of()));
+        ok(post("/api/backoffice/payments/" + operation.path("id").asLong() + "/mark-paid", academy.session,
+            json.createObjectNode().put("method", "CASH"), Map.of()));
     }
 
     @Test

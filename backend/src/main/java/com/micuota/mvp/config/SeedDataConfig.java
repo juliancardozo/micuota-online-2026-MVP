@@ -42,8 +42,8 @@ public class SeedDataConfig {
                     t.setSlug("demo-academia");
                     t.setCreatedAt(OffsetDateTime.now());
                     t.setPlanCode("BASE");
-                    t.setTakeRateBps(350);
-                    t.setAdvancedDunningFeeBps(120);
+                    t.setTakeRateBps(0);
+                    t.setAdvancedDunningFeeBps(0);
                     t.setRecoveryAutomationEnabled(false);
                     t.setAdvancedAnalyticsEnabled(false);
                     t.setIntegrationsEnabled(false);
