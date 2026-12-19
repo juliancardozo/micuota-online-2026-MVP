@@ -96,16 +96,22 @@
     const link = payLink(p);
     const me = firstName(state.me && state.me.fullName);
     const concept = p.description || "el pago";
+    // Un cobro por transferencia, giro o efectivo no pasa por Mercado Pago: el link muestra como pagar.
+    const manual = p.provider === "MANUAL";
     if (kind === "reminder") {
-      return `${hi} Te recuerdo que quedó pendiente ${concept} (${amount}). Lo podés pagar acá, es seguro y con Mercado Pago:\n${link}\n¡Gracias! ${me}`.trim();
+      return `${hi} Te recuerdo que quedó pendiente ${concept} (${amount}). ${manual ? "Acá ves cómo pagarlo" : "Lo podés pagar acá, es seguro y con Mercado Pago"}:\n${link}\n¡Gracias! ${me}`.trim();
     }
     if (p.flowType === "SUBSCRIPTION") {
       return `${hi} Te paso el link para activar tu cuota mensual de ${concept} (${amount} por mes). La autorizás una vez y Mercado Pago la cobra sola cada mes:\n${link}\n¡Gracias! ${me}`.trim();
     }
-    return `${hi} Te paso el link para pagar ${concept} (${amount}). Es seguro, con Mercado Pago:\n${link}\n¡Gracias! ${me}`.trim();
+    return `${hi} Te paso el link para pagar ${concept} (${amount}). ${manual ? "Ahí ves cómo pagarlo" : "Es seguro, con Mercado Pago"}:\n${link}\n¡Gracias! ${me}`.trim();
   }
   function reminderKind(p) { return state.shared[p.id] || (Date.now() - new Date(p.createdAt).getTime() > 86400000) ? "reminder" : "first"; }
-  function markShared(id) { state.shared[id] = new Date().toISOString(); saveLocal(); }
+  function markShared(id) {
+    state.shared[id] = new Date().toISOString();
+    saveLocal();
+    api(`/api/backoffice/payments/${id}/shared`, { method: "POST", retries: 0 }).catch(() => { /* medir nunca molesta */ });
+  }
 
   function waButton(p, { label, cls = "btn btn-wa", kind } = {}) {
     const k = kind || reminderKind(p);

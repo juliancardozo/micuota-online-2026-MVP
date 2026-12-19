@@ -26,6 +26,7 @@
     </style>
     <script src="/micuota-config.js"></script>
     <script src="/app.js"></script>
+    <script src="/origen.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#contenido">Ir al contenido</a>
@@ -253,7 +254,8 @@
               body: {
                 email: pending.email, code,
                 fullName: pending.fullName || null, phone: pending.phone || null,
-                activity: pending.activity || null, tenantSlug: pending.tenantSlug || null
+                activity: pending.activity || null, tenantSlug: pending.tenantSlug || null,
+                signupSource: window.MicuotaOrigen ? window.MicuotaOrigen.get() : null
               }
             });
             if (result.status === "SIGNED_IN") return goHome(result.session);

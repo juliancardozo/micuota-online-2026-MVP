@@ -87,13 +87,48 @@
   }
 
   /* ---------------- Datos ---------------- */
-  async function loadOverview() { state.overview = await api("/api/admin/overview"); }
+  async function loadOverview() {
+    const [overview, funnel] = await Promise.all([api("/api/admin/overview"), api("/api/admin/funnel").catch(() => null)]);
+    state.overview = overview;
+    state.funnel = funnel;
+  }
   async function loadTenants() { state.tenants = await api("/api/admin/tenants"); }
   async function loadPlatform() { state.platform = await api("/api/admin/platform-settings"); }
 
   function testModeNotice() {
     if (!state.platform || state.platform.live) return "";
     return `<div class="notice notice-warn" style="margin-bottom:16px">${icons.lock}<p><strong>Modo prueba.</strong> Ningún cobro mueve plata real: Mercado Pago solo acepta cuentas de prueba y el pago desde el banco va al sandbox. <a href="#mantenimiento">Cambiar</a></p></div>`;
+  }
+
+  /* ---------------- Embudo ---------------- */
+  function funnelSection() {
+    const f = state.funnel;
+    if (!f) return "";
+    const pct = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : "—");
+    const t = f.total;
+    // El segundo mes se compara solo con las cuentas cuyo mes siguiente ya termino.
+    const steps = [
+      ["Visitas", t.visits, null, ""],
+      ["Crearon su cuenta", t.accounts, t.visits, "de las visitas"],
+      ["Mandaron su primer cobro", t.sent, t.accounts, "de las cuentas"],
+      ["Recibieron su primer pago", t.paid, t.sent, "de quienes mandaron"],
+      ["Volvieron a cobrar al mes siguiente", t.secondMonth, t.secondMonthEligible, `de ${t.secondMonthEligible} que ya completaron ese mes`]
+    ];
+    const list = steps.map(([label, value, base, of]) => `<li><div class="row-between"><span>${label}</span><strong>${value}</strong></div>
+        ${base === null ? "" : `<div class="bar-track" aria-hidden="true"><span style="width:${base ? Math.min(100, (value / base) * 100) : 0}%"></span></div>
+        <p class="small muted" style="margin:4px 0 0">${base ? `${pct(value, base)} ${of}` : "Todavía no hay datos"}</p>`}</li>`).join("");
+    const table = (title, rows, label) => `<p class="label" style="margin:22px 0 6px">${title}</p><div class="table-scroll" tabindex="0" role="region" aria-label="${title}"><table class="funnel-table">
+        <thead><tr><th scope="col">${title}</th><th scope="col">Visitas</th><th scope="col">Cuentas</th><th scope="col">Mandaron</th><th scope="col">Cobraron</th><th scope="col">2.º mes</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><th scope="row">${esc(label(r.label))}</th><td>${r.visits}</td><td>${r.accounts}</td><td>${r.sent}</td><td>${r.paid}</td><td>${r.secondMonthEligible ? `${r.secondMonth} / ${r.secondMonthEligible}` : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+    const month = (p) => new Intl.DateTimeFormat("es-UY", { month: "short", year: "2-digit" }).format(new Date(`${p}-01T12:00:00`));
+    const since = f.measuringSince ? `Desde el ${new Date(`${f.measuringSince}T12:00:00`).toLocaleDateString("es-UY")}. ` : "";
+    return `<h2 class="section-title">Embudo</h2>
+      <div class="card">
+        <p class="muted small" style="margin:0 0 16px">${since}Últimos 6 meses, solo cuentas creadas desde el sitio. Para probar sin contar, entrá con <code>?ref=prueba</code>.</p>
+        <ol class="funnel">${list}</ol>
+        ${f.byMonth.length ? table("Mes de alta", f.byMonth, month) : ""}
+        ${f.bySource.length ? table("Origen", f.bySource.slice(0, 15), (x) => x) : ""}
+      </div>`;
   }
 
   /* ---------------- Resumen ---------------- */
@@ -128,6 +163,7 @@
         <div class="stat"><p class="label">Cuentas</p><p class="value">${o.accounts}</p><p class="sub muted">${o.professionals} profesionales · ${o.students} alumnos</p></div>
         <div class="stat"><p class="label">Conectados a Mercado Pago</p><p class="value">${o.professionalsConnectedViaOAuth}<span class="muted" style="font-size:1.1rem"> / ${o.professionals}</span></p><p class="sub muted">Profesionales</p></div>
       </div>
+      ${funnelSection()}
       <h2 class="section-title">Cobros</h2>
       <div class="card"><dl class="facts">
         <dt>Creados</dt><dd>${o.paymentsCreated}</dd>

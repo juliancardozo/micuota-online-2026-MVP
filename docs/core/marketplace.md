@@ -4,6 +4,10 @@ El plan normal es **precio fijo, sin comisión**: gratis hasta `app.plan.free-pa
 después `app.plan.monthly-price` (590 UYU). `GET /api/backoffice/plan` devuelve el uso del mes; pasarse no frena cobros y
 el cobro del plan todavía es manual. `landing.html` repite estos valores.
 
+`GET /api/admin/funnel` mide visita → cuenta → primer cobro enviado → primer cobro pagado → cobro al mes siguiente, por mes de
+alta y por origen. Las visitas se guardan sumadas por día (`site_visits_daily`), sin cookies ni IP. Origen: `?ref=` o
+`utm_source`; `?ref=prueba` no cuenta. Las páginas por profesión salen de `tools/profesiones.py`.
+
 La comisión por cuenta sigue disponible para acuerdos puntuales, con el modelo marketplace de Mercado Pago: cada profesional conecta su cuenta
 a la aplicacion de MiCuota por OAuth y cada cobro lleva un `marketplace_fee`. Mercado Pago acredita el pago
 en la cuenta del profesional y transfiere la comision a la cuenta duena de la aplicacion.

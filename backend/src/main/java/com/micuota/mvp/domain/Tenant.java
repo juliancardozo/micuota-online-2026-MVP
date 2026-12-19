@@ -43,6 +43,17 @@ public class Tenant {
     @Column(nullable = false)
     private Boolean integrationsEnabled;
 
+    @Column(length = 40)
+    private String signupSource;
+
+    public String getSignupSource() {
+        return signupSource;
+    }
+
+    public void setSignupSource(String signupSource) {
+        this.signupSource = signupSource;
+    }
+
     public Long getId() {
         return id;
     }

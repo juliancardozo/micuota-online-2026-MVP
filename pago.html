@@ -65,6 +65,11 @@
     </style>
     <script src="/micuota-config.js"></script>
     <script src="/app.js"></script>
+    <style>
+      .invite { max-width: 480px; margin: 16px auto 0; padding: 18px 20px; text-align: center; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+      .invite[hidden] { display: none; }
+      .invite p { margin: 0 0 14px; }
+    </style>
   </head>
   <body>
     <a class="skip-link" href="#contenido">Ir al contenido</a>
@@ -161,11 +166,17 @@
             <p class="muted small" id="manual-note" style="margin:12px 0 0"></p>
           </section>
         </article>
+
+        <!-- Despues de pagar: quien paga tambien puede cobrar -->
+        <aside class="invite no-print" id="invite" hidden>
+          <p><strong>¿Vos también cobrás por tu trabajo?</strong><br />Mandá links como este y mirá quién te pagó.</p>
+          <a class="btn btn-block" href="/landing.html?ref=comprobante">Empezá gratis</a>
+        </aside>
       </div>
     </main>
 
     <footer class="pay-foot no-print">
-      Cobro hecho con <a href="/landing.html">MiCuota</a> · <a href="/privacy.html">Privacidad</a>
+      Cobro hecho con <a href="/landing.html?ref=pago">MiCuota</a> · <a href="/privacy.html">Privacidad</a>
     </footer>
 
     <script>
@@ -206,6 +217,10 @@
           return d.status === "PENDING" || (fromReturn && returnedStatus === "SUCCESS" && d.status === "CREATED");
         }
 
+        function hasAccount() {
+          try { return Boolean(localStorage.getItem("micuota.authToken") || localStorage.getItem("micuota.lastEmail")); } catch (_e) { return false; }
+        }
+
         function render(d, { fromReturn = false } = {}) {
           data = d;
           const payee = d.professionalName || "quien te cobra";
@@ -231,6 +246,8 @@
           afterActions.hidden = true;
           afterActions.innerHTML = "";
           $("status-block").hidden = true;
+          // Solo con el pago confirmado: antes distraeria de pagar. Quien ya tiene cuenta no la ve.
+          $("invite").hidden = d.status !== "SUCCESS" || hasAccount();
           $("summary").hidden = false;
           $("receipt").hidden = true;
           $("pay-actions").hidden = !hasMercadoPago;

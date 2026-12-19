@@ -58,7 +58,7 @@ public class TenantAuthService {
      * Crea una cuenta individual (rol TEACHER) sin contrasena; entra siempre con codigo por email.
      */
     @Transactional
-    public AuthResponse createSelfServiceTenant(String fullName, String email, String phone, String activity) {
+    public AuthResponse createSelfServiceTenant(String fullName, String email, String phone, String activity, String signupSource) {
         String base = slugBase(fullName);
         String slug = null;
         for (int i = 0; i < 10 && slug == null; i++) {
@@ -72,6 +72,7 @@ public class TenantAuthService {
         }
 
         AuthResponse response = createTenant(fullName, slug, fullName, email, UUID.randomUUID().toString(), null, UserRole.TEACHER);
+        tenantRepository.findById(response.tenantId()).orElseThrow().setSignupSource(SiteSource.clean(signupSource));
         String source = "SELF_SIGNUP" + (activity == null || activity.isBlank() ? "" : "_" + activity.trim().toUpperCase(Locale.ROOT));
         crmLeadService.captureInterestedLead(new CreateLeadRequest(email, phone, fullName, source));
         return response;

@@ -60,6 +60,18 @@
 .who { list-style: none; padding: 0; margin: 28px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 860px; }
 .who li { display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--border); font-weight: 700; }
 .who li span { font-size: 1.3rem; }
+.who li:has(a) { padding: 0; }
+.who li a { display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: inherit; color: var(--text); text-decoration: none; }
+.who li u { text-decoration-color: var(--brand); text-underline-offset: 4px; }
+.who li:has(a):hover { border-color: var(--brand); }
+
+/* Paginas por profesion (tools/profesiones.py) */
+.prof-video { margin: 0 auto; width: 100%; max-width: 300px; }
+.prof-video video { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; border-radius: var(--r-lg); border: 1px solid var(--border); box-shadow: var(--shadow-lg); background: var(--surface); }
+.prof-video .hint { margin-top: 12px; }
+.prof-center .lead { margin-inline: auto; }
+.prof-center .hero-cta, .prof-center .ticks { justify-content: center; }
+.prof-cases { margin-top: 32px; }
 
 .steps3 { list-style: none; padding: 0; margin: 32px 0 0; display: grid; gap: 16px; }
 @media (min-width: 820px) { .steps3 { grid-template-columns: repeat(3, 1fr); } }
@@ -79,7 +91,7 @@
 .case-grid { display: grid; gap: 16px; }
 @media (min-width: 900px) { .case-grid { grid-template-columns: repeat(3, 1fr); } }
 .case { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 24px; }
-.case h4 { font-family: var(--font-display); font-size: 1.3rem; line-height: 1.2; margin: 0 0 6px; }
+.case h3, .case h4 { font-family: var(--font-display); font-size: 1.3rem; line-height: 1.2; margin: 0 0 6px; }
 .case > p { margin: 0; }
 .case ol { margin: 16px 0 20px; padding-left: 1.3em; display: grid; gap: 8px; }
 .case ol li::marker { color: var(--brand); font-weight: 700; }

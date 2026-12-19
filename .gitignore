@@ -21,3 +21,4 @@ site/
 embedding-sdk-demo/node_modules/
 embedding-sdk-demo/dist/
 embedding-sdk-demo/.env.local
+__pycache__/

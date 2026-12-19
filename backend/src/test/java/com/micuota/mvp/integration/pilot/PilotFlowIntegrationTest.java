@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verify;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.micuota.mvp.service.FunnelService;
+import com.micuota.mvp.service.FunnelView;
 import com.micuota.mvp.service.OnboardingEmailService;
 import com.micuota.mvp.service.PaymentNotificationService;
 import com.micuota.mvp.service.PaymentRecoveryService;
@@ -69,6 +71,8 @@ class PilotFlowIntegrationTest {
     private int port;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private FunnelService funnelService;
     @Autowired
     private PaymentRecoveryService paymentRecoveryService;
     @MockitoBean
@@ -167,11 +171,85 @@ class PilotFlowIntegrationTest {
         assertThat(get("/api/backoffice/plan", "sesion-invalida").statusCode()).isGreaterThanOrEqualTo(400);
     }
 
-    private void payByHand(Academy academy, int n) throws Exception {
+    @Test
+    void funnelFollowsAccountsFromVisitToSecondMonth() throws Exception {
+        String source = "musica_embudo";
+        for (int i = 0; i < 4; i++) {
+            assertThat(post("/api/public/visits", null, json.createObjectNode().put("source", source), Map.of()).statusCode()).isEqualTo(204);
+        }
+        Academy onlyAccount = academyFrom(source);
+        Academy sent = academyFrom(source);
+        Academy paidRecently = academyFrom(source);
+        Academy cameBack = academyFrom(source);
+        Academy didNotComeBack = academyFrom(source);
+        Academy beforeMeasuring = academyFrom(source);
+        jdbc.update("update tenants set signup_source = null where id = " + TENANT_OF, beforeMeasuring.email());
+        payByHand(beforeMeasuring, 1);
+
+        long sentId = manualCharge(sent, 1);
+        assertThat(post("/api/backoffice/payments/" + sentId + "/shared", onlyAccount.session, json.createObjectNode(), Map.of()).statusCode())
+            .as("una cuenta no puede tocar el cobro de otra").isGreaterThanOrEqualTo(400);
+        ok(post("/api/backoffice/payments/" + sentId + "/shared", sent.session, json.createObjectNode(), Map.of()));
+        Object firstShare = jdbc.queryForObject("select shared_at from payment_operations where id = ?", Object.class, sentId);
+        ok(post("/api/backoffice/payments/" + sentId + "/shared", sent.session, json.createObjectNode(), Map.of()));
+        assertThat(jdbc.queryForObject("select shared_at from payment_operations where id = ?", Object.class, sentId)).isEqualTo(firstShare);
+
+        payByHand(paidRecently, 1);
+        payInMonthsAgo(cameBack, 3);
+        payInMonthsAgo(cameBack, 2);
+        payInMonthsAgo(didNotComeBack, 3);
+        payInMonthsAgo(didNotComeBack, 1); // volvio, pero no al mes siguiente
+
+        FunnelView.Row row = funnelRow(source);
+        assertThat(row.visits()).isEqualTo(4);
+        assertThat(row.accounts()).isEqualTo(5);
+        assertThat(row.sent()).isEqualTo(4);
+        assertThat(row.paid()).isEqualTo(3);
+        assertThat(row.secondMonthEligible()).isEqualTo(2);
+        assertThat(row.secondMonth()).isEqualTo(1);
+        assertThat(get("/api/admin/funnel", sent.session).statusCode()).isGreaterThanOrEqualTo(400);
+    }
+
+    @Test
+    void visitsNeverStorePersonalDataNorTests() throws Exception {
+        for (String source : List.of("ana@example.test", "099123456", "https://example.test/?c=secreto", "prueba")) {
+            assertThat(post("/api/public/visits", null, json.createObjectNode().put("source", source), Map.of("X-Forwarded-For", "10.9.9.1")).statusCode())
+                .isEqualTo(204);
+        }
+        assertThat(jdbc.queryForList("select source from site_visits_daily", String.class))
+            .contains("otro").doesNotContain("prueba").allMatch(value -> value.matches("[a-z0-9_-]{1,40}") && !value.contains("099123456"));
+        for (int i = 0; i < 40; i++) {
+            post("/api/public/visits", null, json.createObjectNode().put("source", "abuso"), Map.of("X-Forwarded-For", "10.9.9.2"));
+        }
+        assertThat(funnelRow("abuso").visits()).isEqualTo(30);
+    }
+
+    private static final String TENANT_OF = "(select tenant_id from users where email = ?)";
+
+    private FunnelView.Row funnelRow(String source) {
+        return funnelService.funnel().bySource().stream().filter(row -> row.label().equals(source)).findFirst().orElseThrow();
+    }
+
+    private Academy academyFrom(String source) throws Exception {
+        return newAcademy(source);
+    }
+
+    private void payInMonthsAgo(Academy academy, int months) throws Exception {
+        long id = payByHand(academy, 100 + months);
+        jdbc.update("update payment_operations set paid_at = date_trunc('month', now()) - make_interval(months => ?) + interval '10 days' where id = ?", months, id);
+    }
+
+    private long manualCharge(Academy academy, int n) throws Exception {
+        ObjectNode body = chargeBody(academy, (2000 + n) + ".00", "ARS").put("provider", "MANUAL");
+        return ok(post("/api/backoffice/payments/one-time", academy.session, body, Map.of())).path("id").asLong();
+    }
+
+    private long payByHand(Academy academy, int n) throws Exception {
         ObjectNode body = chargeBody(academy, (1000 + n) + ".00", "ARS").put("provider", "MANUAL");
         JsonNode operation = ok(post("/api/backoffice/payments/one-time", academy.session, body, Map.of()));
         ok(post("/api/backoffice/payments/" + operation.path("id").asLong() + "/mark-paid", academy.session,
             json.createObjectNode().put("method", "CASH"), Map.of()));
+        return operation.path("id").asLong();
     }
 
     @Test
@@ -511,16 +589,23 @@ class PilotFlowIntegrationTest {
     // ---------- Apoyo ----------
 
     private record Academy(String session, String collectorId, long studentId, String studentEmail) {
+        String email() {
+            return "academia" + collectorId + "@example.test";
+        }
     }
 
     private Academy newAcademy() throws Exception {
+        return newAcademy(null);
+    }
+
+    private Academy newAcademy(String signupSource) throws Exception {
         int n = SEQUENCE.incrementAndGet();
         String email = "academia" + n + "@example.test";
         ok(post("/api/auth/email-code", null, json.createObjectNode().put("email", email), Map.of("X-Forwarded-For", "10.0.0." + (n % 250))));
         ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
         verify(onboardingEmailService, atLeastOnce()).sendLoginCode(eq(email), code.capture(), anyInt());
         String session = ok(post("/api/auth/email-code/verify", null,
-            json.createObjectNode().put("email", email).put("code", code.getValue()).put("fullName", "Academia " + n), Map.of()))
+            json.createObjectNode().put("email", email).put("code", code.getValue()).put("fullName", "Academia " + n).put("signupSource", signupSource), Map.of()))
             .findValue("token").asText();
 
         String authorizeUrl = ok(get("/api/mercadopago/oauth/authorize", session)).path("url").asText();

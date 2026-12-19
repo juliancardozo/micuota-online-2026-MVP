@@ -18,6 +18,10 @@ MiCuota ayuda a profesores y profesionales independientes a cobrar pagos recurre
 
 ## URLs públicas
 - Landing: https://micuota.online/
+- Psicología: https://micuota.online/cobros-psicologia
+- Música: https://micuota.online/cobros-musica
+- Clases particulares: https://micuota.online/cobros-clases-particulares
+- Academias: https://micuota.online/cobros-academias
 - Demo de pago: https://micuota.online/pago.html
 
 ## Notas de crawling
