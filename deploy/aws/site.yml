@@ -1,0 +1,168 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: MiCuota - sitio estatico en S3 y CloudFront, y permiso para publicarlo desde GitHub Actions.
+# Va en us-east-1: CloudFront solo acepta certificados de esa region.
+Parameters:
+  Domain:
+    Type: String
+    Default: micuota.online
+  Repository:
+    Type: String
+    Default: juliancardozo/micuota-online-2026-MVP
+Resources:
+  Site:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+  SitePolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Site
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # ListBucket hace que un archivo inexistente de 404 y no 403. "/" nunca llega a S3: la funcion lo reescribe.
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: [s3:GetObject, s3:ListBucket]
+            Resource: [!GetAtt Site.Arn, !Sub "${Site.Arn}/*"]
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+  Certificate:
+    # Queda esperando hasta que los registros de validacion esten en Cloudflare.
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref Domain
+      SubjectAlternativeNames: [!Sub "www.${Domain}"]
+      ValidationMethod: DNS
+  AccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub ${AWS::StackName}-s3
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  Routes:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub ${AWS::StackName}-routes
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Links cortos y paginas sin .html
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub |
+        var REDIRECTS = {
+          '/entrar': '/cuenta.html#entrar',
+          '/empezar': '/cuenta.html#crear',
+          '/app': '/profesor.html'
+        };
+        function redirect(code, location) {
+          return {
+            statusCode: code,
+            statusDescription: code === 301 ? 'Moved Permanently' : 'Found',
+            headers: { location: { value: location }, 'cache-control': { value: 'no-store' } }
+          };
+        }
+        function handler(event) {
+          var request = event.request;
+          var uri = request.uri;
+          if (request.headers.host && request.headers.host.value === 'www.${Domain}') {
+            return redirect(301, 'https://${Domain}' + uri);
+          }
+          if (REDIRECTS[uri]) return redirect(302, REDIRECTS[uri]);
+          // Link corto de pago: /p/<codigo del cobro>
+          var payment = uri.match(/^\/p\/([^\/]+)\/?$/);
+          if (payment) return redirect(302, '/pago.html?c=' + payment[1]);
+          if (uri === '/') request.uri = '/landing.html';
+          else if (/^\/(swagger\/?|swagger-ui\/.*|v3\/api-docs)$/.test(uri)) request.uri = '/swagger.html';
+          else if (/\/[^\/.]+$/.test(uri)) request.uri = uri + '.html';
+          return request;
+        }
+  Headers:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub ${AWS::StackName}-headers
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 63072000, IncludeSubdomains: true, Preload: true, Override: true }
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: SAMEORIGIN, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: !Sub "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://api.${Domain}; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+        CustomHeadersConfig:
+          Items:
+            - { Header: Permissions-Policy, Value: "geolocation=(), camera=(), microphone=(), payment=()", Override: true }
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Ref Domain
+        Aliases: [!Ref Domain, !Sub "www.${Domain}"]
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        # Todas las ubicaciones: las clases mas baratas dejan afuera a Sudamerica.
+        PriceClass: PriceClass_All
+        ViewerCertificate:
+          AcmCertificateArn: !Ref Certificate
+          MinimumProtocolVersion: TLSv1.2_2021
+          SslSupportMethod: sni-only
+        Origins:
+          - Id: site
+            DomainName: !GetAtt Site.RegionalDomainName
+            OriginAccessControlId: !GetAtt AccessControl.Id
+            S3OriginConfig: { OriginAccessIdentity: "" }
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          # Politica administrada CachingOptimized.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref Headers
+          FunctionAssociations:
+            - { EventType: viewer-request, FunctionARN: !GetAtt Routes.FunctionMetadata.FunctionARN }
+        CustomErrorResponses:
+          - { ErrorCode: 404, ErrorCachingMinTTL: 10 }
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+  PublishRole:
+    # Sin claves guardadas: solo lo puede usar un workflow de este repositorio que corra en main.
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !GetAtt GitHub.Arn }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${Repository}:ref:refs/heads/main
+      Policies:
+        - PolicyName: publicar-sitio
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: s3:ListBucket, Resource: !GetAtt Site.Arn }
+              - { Effect: Allow, Action: [s3:PutObject, s3:DeleteObject], Resource: !Sub "${Site.Arn}/*" }
+              - Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+Outputs:
+  SiteBucket: { Value: !Ref Site }
+  DistributionId: { Value: !Ref Distribution }
+  DistributionDomain: { Value: !GetAtt Distribution.DomainName }
+  PublishRoleArn: { Value: !GetAtt PublishRole.Arn }
