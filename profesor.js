@@ -105,7 +105,11 @@
     return `${hi} Te paso el link para pagar ${concept} (${amount}). Es seguro, con Mercado Pago:\n${link}\n¡Gracias! ${me}`.trim();
   }
   function reminderKind(p) { return state.shared[p.id] || (Date.now() - new Date(p.createdAt).getTime() > 86400000) ? "reminder" : "first"; }
-  function markShared(id) { state.shared[id] = new Date().toISOString(); saveLocal(); }
+  function markShared(id) {
+    state.shared[id] = new Date().toISOString();
+    saveLocal();
+    api(`/api/backoffice/payments/${id}/shared`, { method: "POST", retries: 0 }).catch(() => { /* medir nunca molesta */ });
+  }
 
   function waButton(p, { label, cls = "btn btn-wa", kind } = {}) {
     const k = kind || reminderKind(p);

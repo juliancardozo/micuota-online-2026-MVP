@@ -8,6 +8,7 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -45,6 +46,11 @@ public interface PaymentOperationRepository extends JpaRepository<PaymentOperati
         group by tp.user.tenant.id
         """)
     List<Object[]> countPaidByTenantSince(@Param("status") OperationStatus status, @Param("from") OffsetDateTime from);
+
+    // SQL directo y fuera de la entidad: guardar el cobro desde otro proceso no puede pisar este dato.
+    @Modifying
+    @Query(value = "update payment_operations set shared_at = now() where id = :id and shared_at is null", nativeQuery = true)
+    int markShared(@Param("id") Long id);
 
     // Bloqueo de fila (SELECT ... FOR UPDATE) para serializar webhooks concurrentes sobre la misma operacion.
     // Debe ser la primera lectura de la fila dentro de la transaccion para que el estado leido sea el ya commiteado.

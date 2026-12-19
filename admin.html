@@ -31,6 +31,12 @@
       .fee-form .field { margin: 0; }
       @media (max-width: 520px) { .fee-form { grid-template-columns: 1fr 1fr; } .fee-form .btn { grid-column: 1 / -1; } }
       .keep-list { display: grid; gap: 8px; margin-bottom: 16px; }
+      .funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+      .funnel .row-between { align-items: baseline; flex-wrap: nowrap; margin-bottom: 6px; }
+      .table-scroll { overflow-x: auto; }
+      .funnel-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+      .funnel-table th, .funnel-table td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+      .funnel-table th:first-child, .funnel-table td:first-child { text-align: left; }
     </style>
     <script>
       try {

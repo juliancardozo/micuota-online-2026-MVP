@@ -147,7 +147,7 @@ public class EmailCodeAuthService {
             return EmailCodeVerifyResponse.signedIn(tenantAuthService.signIn(target), false);
         }
         return EmailCodeVerifyResponse.signedIn(
-            tenantAuthService.createSelfServiceTenant(request.fullName().trim(), email, blankToNull(request.phone()), request.activity()),
+            tenantAuthService.createSelfServiceTenant(request.fullName().trim(), email, blankToNull(request.phone()), request.activity(), request.signupSource()),
             true
         );
     }

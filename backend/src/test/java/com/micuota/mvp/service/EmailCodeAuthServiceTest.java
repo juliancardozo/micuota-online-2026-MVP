@@ -56,7 +56,7 @@ class EmailCodeAuthServiceTest {
     }
 
     private EmailCodeVerifyRequest verifyRequest(String email, String code, String fullName) {
-        return new EmailCodeVerifyRequest(email, code, fullName, null, "CLASES", null);
+        return new EmailCodeVerifyRequest(email, code, fullName, null, "CLASES", null, "musica_instagram");
     }
 
     @Test
@@ -163,7 +163,7 @@ class EmailCodeAuthServiceTest {
         assertThat(choose.accounts()).extracting(EmailCodeVerifyResponse.AccountOption::tenantSlug)
             .containsExactly(created.session().tenantSlug(), "escuela-fede");
 
-        EmailCodeVerifyResponse chosen = service.verify(new EmailCodeVerifyRequest(email, code, null, null, null, "escuela-fede"));
+        EmailCodeVerifyResponse chosen = service.verify(new EmailCodeVerifyRequest(email, code, null, null, null, "escuela-fede", null));
         assertThat(chosen.status()).isEqualTo("SIGNED_IN");
         assertThat(chosen.session().tenantSlug()).isEqualTo("escuela-fede");
         assertThat(chosen.session().role()).isEqualTo(UserRole.TENANT_ADMIN);

@@ -205,6 +205,14 @@ public class BackofficeController {
         return paymentService.markPaidFromBackoffice(session.tenantId(), session.userId(), session.role(), operationId, request);
     }
 
+    @PostMapping("/payments/{operationId}/shared")
+    @Operation(summary = "Registrar envio", description = "Anota que el profesional compartio el link por WhatsApp, copia o QR.")
+    public void markShared(@RequestHeader("X-Auth-Token") String token, @PathVariable Long operationId) {
+        AuthSessionService.SessionContext session = authSessionService.requireSession(token);
+        requireTenantAdminOrTeacher(session);
+        paymentService.markSharedFromBackoffice(session.tenantId(), session.userId(), session.role(), operationId);
+    }
+
     @PostMapping("/payments/{operationId}/mark-unpaid")
     @Operation(summary = "Deshacer pago marcado", description = "Vuelve a dejar sin pagar un cobro marcado a mano por error.")
     public PaymentOperation markUnpaid(

@@ -995,6 +995,12 @@ public class PaymentService {
         return saved;
     }
 
+    /** Anota la primera vez que el profesional compartio el link. Mide el embudo; no cambia el cobro. */
+    @Transactional
+    public void markSharedFromBackoffice(Long tenantId, Long userId, UserRole role, Long operationId) {
+        paymentOperationRepository.markShared(requireBackofficeOperation(tenantId, userId, role, operationId).getId());
+    }
+
     /** Deshace un "ya me pago" marcado a mano (por ejemplo, si se marco el cobro equivocado). */
     @Transactional
     public PaymentOperation markUnpaidFromBackoffice(Long tenantId, Long userId, UserRole role, Long operationId) {

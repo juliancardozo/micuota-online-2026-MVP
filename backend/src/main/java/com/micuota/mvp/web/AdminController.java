@@ -16,6 +16,8 @@ import com.micuota.mvp.service.AdminResetRequest;
 import com.micuota.mvp.service.AdminResetResult;
 import com.micuota.mvp.service.AdminTenantProvisioningResult;
 import com.micuota.mvp.service.AuthSessionService;
+import com.micuota.mvp.service.FunnelService;
+import com.micuota.mvp.service.FunnelView;
 import com.micuota.mvp.service.TenantAuthService;
 import com.micuota.mvp.service.UpdateTenantBillingSettingsRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -50,6 +52,7 @@ public class AdminController {
     private final MercadoPagoOAuthService mercadoPagoOAuthService;
     private final PrometeoBankingClient prometeoBankingClient;
     private final PrometeoProperties prometeoProperties;
+    private final FunnelService funnelService;
 
     public AdminController(
         AuthSessionService authSessionService,
@@ -59,7 +62,8 @@ public class AdminController {
         PlatformSettingsService platformSettingsService,
         MercadoPagoOAuthService mercadoPagoOAuthService,
         PrometeoBankingClient prometeoBankingClient,
-        PrometeoProperties prometeoProperties
+        PrometeoProperties prometeoProperties,
+        FunnelService funnelService
     ) {
         this.authSessionService = authSessionService;
         this.adminAnalyticsService = adminAnalyticsService;
@@ -69,6 +73,7 @@ public class AdminController {
         this.mercadoPagoOAuthService = mercadoPagoOAuthService;
         this.prometeoBankingClient = prometeoBankingClient;
         this.prometeoProperties = prometeoProperties;
+        this.funnelService = funnelService;
     }
 
     @GetMapping("/overview")
@@ -80,6 +85,13 @@ public class AdminController {
     public AdminOverviewView overview(@RequestHeader("X-Auth-Token") String token) {
         requirePlatformAdmin(token);
         return adminAnalyticsService.buildOverview();
+    }
+
+    @GetMapping("/funnel")
+    @Operation(summary = "Embudo", description = "Visitas, cuentas, primer cobro enviado, primer cobro pagado y segundo mes, de los ultimos 6 meses. Requiere ADMIN.")
+    public FunnelView funnel(@RequestHeader("X-Auth-Token") String token) {
+        requirePlatformAdmin(token);
+        return funnelService.funnel();
     }
 
     @PostMapping("/tenants")
