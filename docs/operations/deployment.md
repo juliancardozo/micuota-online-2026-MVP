@@ -29,6 +29,19 @@ proveedor, nunca en el repositorio ni en un chat.
 Los secretos viven en SSM Parameter Store como `SecureString`, en `/micuota/NOMBRE`. Después de cambiar uno hay que
 volver a desplegar.
 
+## Sitio en AWS (en paralelo con Netlify)
+
+Hasta cambiar el DNS, `micuota.online` lo sirve Netlify. `deploy/aws/site.yml` (stack `micuota-sitio`, us-east-1) crea el
+bucket privado, CloudFront, el certificado, los links cortos, los encabezados y el rol de publicación.
+
+- **Publicar:** el workflow *Site* corre al integrar en `main`, o a mano desde Actions sobre `main`.
+- **Variables de GitHub:** `SITE_BUCKET`, `SITE_DISTRIBUTION_ID`, `SITE_PUBLISH_ROLE`. No son secretas.
+- **Links cortos y encabezados:** están en `site.yml` y en `netlify.toml`. Mientras convivan, cambiar los dos.
+- **Cambiar `site.yml`** no se aplica solo: hay que actualizar el stack.
+- **Probar sin tocar el DNS:**
+  `curl --connect-to micuota.online:443:<dominio de CloudFront>:443 https://micuota.online/`
+- **Volver atrás** una versión del sitio: revertir el commit en `main`.
+
 ## Desplegar
 
 El sitio y la API cambian juntos: el formato del link de pago es nuevo. Un sitio viejo con API nueva no abre cobros.

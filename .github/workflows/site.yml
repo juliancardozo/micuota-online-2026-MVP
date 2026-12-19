@@ -1,0 +1,32 @@
+name: Site
+
+# Publica el sitio en AWS al integrar en main. Entra a AWS con un permiso temporal (OIDC), sin claves guardadas.
+# Apagado hasta crear las variables de repositorio SITE_BUCKET, SITE_DISTRIBUTION_ID y SITE_PUBLISH_ROLE.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: vars.SITE_BUCKET != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SITE_PUBLISH_ROLE }}
+          aws-region: us-east-1
+      - run: bash deploy/aws/publish_site.sh "$BUCKET" "$DISTRIBUTION"
+        env:
+          BUCKET: ${{ vars.SITE_BUCKET }}
+          DISTRIBUTION: ${{ vars.SITE_DISTRIBUTION_ID }}
