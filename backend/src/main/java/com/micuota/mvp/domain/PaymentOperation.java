@@ -153,6 +153,15 @@ public class PaymentOperation {
     @Column
     private OffsetDateTime lastReminderAt;
 
+    // Recordatorios por mail ya enviados; retryCount cuenta otra cosa (rechazos del procesador).
+    @Column(nullable = false)
+    private int reminderCount;
+
+    // Quien corto los recordatorios de este cobro; null si nadie.
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private ReminderMutedBy remindersMutedBy;
+
     @Column
     private OffsetDateTime dueAt;
 
@@ -472,5 +481,21 @@ public class PaymentOperation {
 
     public void setMpLastUpdatedAt(OffsetDateTime mpLastUpdatedAt) {
         this.mpLastUpdatedAt = mpLastUpdatedAt;
+    }
+
+    public int getReminderCount() {
+        return reminderCount;
+    }
+
+    public void setReminderCount(int reminderCount) {
+        this.reminderCount = reminderCount;
+    }
+
+    public ReminderMutedBy getRemindersMutedBy() {
+        return remindersMutedBy;
+    }
+
+    public void setRemindersMutedBy(ReminderMutedBy remindersMutedBy) {
+        this.remindersMutedBy = remindersMutedBy;
     }
 }

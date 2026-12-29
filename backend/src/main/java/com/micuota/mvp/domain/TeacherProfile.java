@@ -2,6 +2,8 @@ package com.micuota.mvp.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -66,6 +68,33 @@ public class TeacherProfile {
 
     @Column(name = "mp_token_expires_at")
     private OffsetDateTime mpTokenExpiresAt;
+
+    // Recordatorios por mail a los clientes: apagados hasta que el profesional los active.
+    @Column(name = "reminders_enabled", nullable = false)
+    private boolean remindersEnabled;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reminder_frequency", nullable = false, length = 20)
+    private ReminderFrequency reminderFrequency = ReminderFrequency.EVERY_3_DAYS;
+
+    @Column(name = "remind_overdue", nullable = false)
+    private boolean remindOverdue = true;
+
+    @Column(name = "remind_pending", nullable = false)
+    private boolean remindPending;
+
+    @Column(name = "remind_failed", nullable = false)
+    private boolean remindFailed;
+
+    // Desde cuando rige cada caso; null si no esta activo. Lo anterior a esa fecha no dispara mails.
+    @Column(name = "remind_overdue_since")
+    private OffsetDateTime remindOverdueSince;
+
+    @Column(name = "remind_pending_since")
+    private OffsetDateTime remindPendingSince;
+
+    @Column(name = "remind_failed_since")
+    private OffsetDateTime remindFailedSince;
 
     public Long getId() {
         return id;
@@ -189,5 +218,69 @@ public class TeacherProfile {
 
     public void setOtherPaymentInstructions(String otherPaymentInstructions) {
         this.otherPaymentInstructions = otherPaymentInstructions;
+    }
+
+    public boolean isRemindersEnabled() {
+        return remindersEnabled;
+    }
+
+    public void setRemindersEnabled(boolean remindersEnabled) {
+        this.remindersEnabled = remindersEnabled;
+    }
+
+    public ReminderFrequency getReminderFrequency() {
+        return reminderFrequency;
+    }
+
+    public void setReminderFrequency(ReminderFrequency reminderFrequency) {
+        this.reminderFrequency = reminderFrequency;
+    }
+
+    public boolean isRemindOverdue() {
+        return remindOverdue;
+    }
+
+    public void setRemindOverdue(boolean remindOverdue) {
+        this.remindOverdue = remindOverdue;
+    }
+
+    public boolean isRemindPending() {
+        return remindPending;
+    }
+
+    public void setRemindPending(boolean remindPending) {
+        this.remindPending = remindPending;
+    }
+
+    public boolean isRemindFailed() {
+        return remindFailed;
+    }
+
+    public void setRemindFailed(boolean remindFailed) {
+        this.remindFailed = remindFailed;
+    }
+
+    public OffsetDateTime getRemindOverdueSince() {
+        return remindOverdueSince;
+    }
+
+    public void setRemindOverdueSince(OffsetDateTime remindOverdueSince) {
+        this.remindOverdueSince = remindOverdueSince;
+    }
+
+    public OffsetDateTime getRemindPendingSince() {
+        return remindPendingSince;
+    }
+
+    public void setRemindPendingSince(OffsetDateTime remindPendingSince) {
+        this.remindPendingSince = remindPendingSince;
+    }
+
+    public OffsetDateTime getRemindFailedSince() {
+        return remindFailedSince;
+    }
+
+    public void setRemindFailedSince(OffsetDateTime remindFailedSince) {
+        this.remindFailedSince = remindFailedSince;
     }
 }

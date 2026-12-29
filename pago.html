@@ -167,6 +167,12 @@
           </section>
         </article>
 
+        <!-- Desde el enlace del recordatorio. Pide confirmar: hay antivirus que abren solos los enlaces de los mails. -->
+        <aside class="invite no-print" id="mute-reminders" hidden aria-live="polite">
+          <p id="mute-copy"><strong>¿No querés más recordatorios?</strong><br />Dejamos de mandarte mails sobre este pago. El pago sigue pendiente.</p>
+          <button type="button" class="btn btn-block" id="mute-confirm">No recibir más recordatorios</button>
+        </aside>
+
         <!-- Despues de pagar: quien paga tambien puede cobrar -->
         <aside class="invite no-print" id="invite" hidden>
           <p><strong>¿Vos también cobrás por tu trabajo?</strong><br />Mandá links como este y mirá quién te pagó.</p>
@@ -481,6 +487,18 @@
         }
 
         $("retry").addEventListener("click", () => load());
+        if (params.get("recordatorios") === "no" && /^[0-9a-f]{32}$/.test(chargeToken)) {
+          $("mute-reminders").hidden = false;
+          $("mute-confirm").addEventListener("click", async () => {
+            const btn = $("mute-confirm");
+            btn.disabled = true;
+            try {
+              await api(`/api/public/payments/${encodeURIComponent(chargeToken)}/mute-reminders`, { method: "POST", auth: false });
+              btn.hidden = true;
+              $("mute-copy").innerHTML = "<strong>Listo.</strong><br />No te mandamos más recordatorios de este pago.";
+            } catch (error) { toast(humanError(error), true); btn.disabled = false; }
+          });
+        }
         $("manual-options").addEventListener("click", async (event) => {
           const btn = event.target.closest("[data-copy]");
           if (!btn) return;

@@ -8,80 +8,109 @@ import com.micuota.mvp.repository.PaymentOperationRepository;
 import com.micuota.mvp.repository.TeacherProfileRepository;
 import com.micuota.mvp.repository.UserRepository;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class PaymentRecoveryService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentRecoveryService.class);
+    private static final ZoneId ZONE = ZoneId.of("America/Montevideo");
+    private static final int FIRST_HOUR = 9;
+    private static final int LAST_HOUR = 20;
+    private static final int BATCH_SIZE = 300;
+    static final int MAX_REMINDERS = 3;
 
     private final PaymentOperationRepository paymentOperationRepository;
     private final UserRepository userRepository;
     private final TeacherProfileRepository teacherProfileRepository;
     private final PaymentNotificationService paymentNotificationService;
+    private final PaymentEventService paymentEventService;
+    private final TransactionTemplate transactionTemplate;
 
     public PaymentRecoveryService(
         PaymentOperationRepository paymentOperationRepository,
         UserRepository userRepository,
         TeacherProfileRepository teacherProfileRepository,
-        PaymentNotificationService paymentNotificationService
+        PaymentNotificationService paymentNotificationService,
+        PaymentEventService paymentEventService,
+        PlatformTransactionManager transactionManager
     ) {
         this.paymentOperationRepository = paymentOperationRepository;
         this.userRepository = userRepository;
         this.teacherProfileRepository = teacherProfileRepository;
         this.paymentNotificationService = paymentNotificationService;
+        this.paymentEventService = paymentEventService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @Scheduled(cron = "${app.payments.dunning.cron:0 */30 * * * *}")
-    @Transactional
     public void runDunningCycle() {
-        OffsetDateTime now = OffsetDateTime.now();
+        sendReminders(OffsetDateTime.now());
+    }
 
-        List<PaymentOperation> retryCandidates = paymentOperationRepository
-            .findTop300ByStatusInAndNextRetryAtLessThanEqualOrderByNextRetryAtAsc(
-                List.of(OperationStatus.FAILURE, OperationStatus.CREATED, OperationStatus.PENDING),
-                now
-            );
-        List<PaymentOperation> staleCandidates = paymentOperationRepository
-            .findTop300ByStatusInAndCreatedAtBeforeOrderByCreatedAtAsc(
-                List.of(OperationStatus.CREATED, OperationStatus.PENDING),
-                now.minus(24, ChronoUnit.HOURS)
-            );
-        List<PaymentOperation> overdueCandidates = paymentOperationRepository
-            .findTop300ByStatusNotAndDueAtBeforeOrderByDueAtAsc(OperationStatus.SUCCESS, now);
-
-        Map<Long, PaymentOperation> uniqueCandidates = new LinkedHashMap<>();
-        retryCandidates.forEach(operation -> uniqueCandidates.put(operation.getId(), operation));
-        staleCandidates.forEach(operation -> uniqueCandidates.put(operation.getId(), operation));
-
-        List<PaymentOperation> dirty = new ArrayList<>();
-
-        for (PaymentOperation operation : uniqueCandidates.values()) {
-            if (applyDunningAttempt(operation, now)) {
-                dirty.add(operation);
+    /** Manda los recordatorios que cada profesional activo. Por defecto nadie los tiene activos. */
+    public void sendReminders(OffsetDateTime now) {
+        int hour = now.atZoneSameInstant(ZONE).getHour();
+        if (hour < FIRST_HOUR || hour >= LAST_HOUR) {
+            return;
+        }
+        List<Long> ids = paymentOperationRepository.findIdsDueForReminder(
+            now, now.minusDays(1), now.minusDays(3), now.minusDays(7), MAX_REMINDERS, PageRequest.of(0, BATCH_SIZE)
+        );
+        int sent = 0;
+        for (Long id : ids) {
+            try {
+                // Una transaccion por cobro: si uno falla, los mails ya enviados quedan registrados y no se repiten.
+                if (Boolean.TRUE.equals(transactionTemplate.execute(status -> sendReminder(id, now)))) {
+                    sent++;
+                }
+            } catch (RuntimeException exception) {
+                log.warn("No se pudo procesar el recordatorio operationId={}: {}", id, exception.getMessage());
             }
         }
-
-        for (PaymentOperation operation : overdueCandidates) {
-            if (applyOverdueRecovery(operation, now)) {
-                dirty.add(operation);
-            }
+        if (sent > 0) {
+            log.info("Recordatorios enviados={}", sent);
         }
+    }
 
-        if (!dirty.isEmpty()) {
-            paymentOperationRepository.saveAll(dirty);
-            log.info("Dunning cycle processed operations={}", dirty.size());
+    private boolean sendReminder(Long operationId, OffsetDateTime now) {
+        PaymentOperation operation = paymentOperationRepository.findByIdForUpdate(operationId).orElse(null);
+        // Pudo pagarse o silenciarse desde que se eligio.
+        if (operation == null || operation.getRemindersMutedBy() != null || operation.getReconciliationDetail() != null
+            || (operation.getStatus() != OperationStatus.CREATED && operation.getStatus() != OperationStatus.FAILURE)) {
+            return false;
         }
+        String payerEmail = resolvePayerEmail(operation.getStudentUserId());
+        boolean overdue = operation.getDueAt() != null && operation.getDueAt().isBefore(now);
+        String subject = overdue ? "MiCuota | Tenés un pago vencido" : "MiCuota | Recordatorio para completar tu pago";
+        if (!paymentNotificationService.sendDunningReminderEmail(
+            payerEmail, resolveTeacherName(operation.getTeacherId()), operation, subject, reminderText(operation, overdue))) {
+            return false;
+        }
+        operation.setReminderCount(operation.getReminderCount() + 1);
+        operation.setLastReminderAt(now);
+        paymentOperationRepository.save(operation);
+        paymentEventService.recordReminderSent(operation);
+        return true;
+    }
+
+    private static String reminderText(PaymentOperation operation, boolean overdue) {
+        if (operation.getStatus() == OperationStatus.FAILURE) {
+            return "El último intento de pago fue rechazado. Probá de nuevo o elegí otra forma de pago desde el link.";
+        }
+        return (overdue ? "Este pago está vencido." : "Este pago sigue pendiente.")
+            + " Desde el link podés ver todas las formas de pago. Si ya pagaste, avisale para que lo marque.";
     }
 
     @Scheduled(cron = "${app.payments.reconciliation.cron:0 5 2 * * *}")
@@ -118,70 +147,6 @@ public class PaymentRecoveryService {
         }
     }
 
-    // Devoluciones, contracargos y pagos en revision los resuelve una persona: no se le reclama al cliente.
-    private static boolean skipsReminders(PaymentOperation operation) {
-        return operation.getStatus() == OperationStatus.SUCCESS || operation.getReconciliationDetail() != null;
-    }
-
-    private boolean applyDunningAttempt(PaymentOperation operation, OffsetDateTime now) {
-        if (skipsReminders(operation)) {
-            return false;
-        }
-
-        int attempts = operation.getRetryCount() == null ? 0 : operation.getRetryCount();
-        int nextAttempt = attempts + 1;
-        String failureReason = normalizeFailureReason(operation.getFailureReason(), operation.getStatus());
-
-        String payerEmail = resolvePayerEmail(operation.getStudentUserId());
-        String teacherName = resolveTeacherName(operation.getTeacherId());
-
-        if (payerEmail != null && shouldSendReminder(operation.getLastReminderAt(), now)) {
-            String subject = "MiCuota | Recordatorio para completar tu pago";
-            String message = messageByFailureReason(failureReason, operation.getStatus(), nextAttempt);
-            paymentNotificationService.sendDunningReminderEmail(payerEmail, teacherName, operation, subject, message);
-            operation.setLastReminderAt(now);
-        }
-
-        operation.setRetryCount(nextAttempt);
-        operation.setFailureReason(failureReason);
-        operation.setNextRetryAt(calculateNextRetry(nextAttempt, now));
-        operation.setUpdatedAt(now);
-        operation.setReconciliationStatus("PENDING");
-
-        return true;
-    }
-
-    private boolean applyOverdueRecovery(PaymentOperation operation, OffsetDateTime now) {
-        if (skipsReminders(operation)) {
-            return false;
-        }
-
-        if (!shouldSendReminder(operation.getLastReminderAt(), now)) {
-            return false;
-        }
-
-        String payerEmail = resolvePayerEmail(operation.getStudentUserId());
-        String teacherName = resolveTeacherName(operation.getTeacherId());
-        if (payerEmail != null) {
-            paymentNotificationService.sendDunningReminderEmail(
-                payerEmail,
-                teacherName,
-                operation,
-                "MiCuota | Tienes un pago vencido para retomar",
-                "Tu pago ya figura como vencido. Puedes retomarlo ahora desde el mismo link para mantener tu servicio activo."
-            );
-        }
-
-        int attempts = operation.getRetryCount() == null ? 0 : operation.getRetryCount();
-        operation.setRetryCount(attempts + 1);
-        operation.setFailureReason("OVERDUE_PAYMENT");
-        operation.setLastReminderAt(now);
-        operation.setNextRetryAt(now.plus(24, ChronoUnit.HOURS));
-        operation.setUpdatedAt(now);
-        operation.setReconciliationStatus("PENDING");
-        return true;
-    }
-
     private String resolvePayerEmail(Long studentUserId) {
         if (studentUserId == null) {
             return null;
@@ -198,46 +163,6 @@ public class PaymentRecoveryService {
         return teacherProfileRepository.findById(teacherId)
             .map(profile -> profile.getDisplayName() == null || profile.getDisplayName().isBlank() ? "Tu profesional" : profile.getDisplayName())
             .orElse("Tu profesional");
-    }
-
-    private String normalizeFailureReason(String reason, OperationStatus status) {
-        if (reason != null && !reason.isBlank()) {
-            return reason;
-        }
-        if (status == OperationStatus.FAILURE) {
-            return "PROCESSOR_DECLINED";
-        }
-        if (status == OperationStatus.PENDING) {
-            return "PROCESSOR_REVIEW";
-        }
-        return "CHECKOUT_ABANDONED";
-    }
-
-    private String messageByFailureReason(String reason, OperationStatus status, int attempt) {
-        if ("PROCESSOR_DECLINED".equalsIgnoreCase(reason)) {
-            return "El último intento de pago fue rechazado. Probá de nuevo o elegí otra forma de pago desde el link.";
-        }
-        if ("PROCESSOR_REVIEW".equalsIgnoreCase(reason) || status == OperationStatus.PENDING) {
-            return "Tu pago sigue en proceso. Si no se acredita, podés pagar de nuevo desde el mismo link.";
-        }
-        if ("OVERDUE_PAYMENT".equalsIgnoreCase(reason)) {
-            return "Este pago está vencido. Desde el link podés ver todas las formas de pago.";
-        }
-        return "Este pago sigue pendiente. Desde el link podés ver todas las formas de pago. Si ya pagaste, avisale para que lo marque.";
-    }
-
-    private OffsetDateTime calculateNextRetry(int retryCount, OffsetDateTime now) {
-        if (retryCount <= 1) {
-            return now.plus(30, ChronoUnit.MINUTES);
-        }
-        if (retryCount == 2) {
-            return now.plus(6, ChronoUnit.HOURS);
-        }
-        return now.plus(24, ChronoUnit.HOURS);
-    }
-
-    private boolean shouldSendReminder(OffsetDateTime lastReminderAt, OffsetDateTime now) {
-        return lastReminderAt == null || lastReminderAt.isBefore(now.minus(6, ChronoUnit.HOURS));
     }
 
     private boolean isMismatch(PaymentOperation operation, OffsetDateTime now) {
@@ -260,10 +185,8 @@ public class PaymentRecoveryService {
             return true;
         }
 
-        return operation.getStatus() == OperationStatus.FAILURE
-            && operation.getRetryCount() != null
-            && operation.getRetryCount() >= 3
-            && (operation.getLastReminderAt() == null || operation.getLastReminderAt().isBefore(now.minus(7, ChronoUnit.DAYS)));
+        // Un pago rechazado tampoco es un descalce: no entro plata.
+        return false;
     }
 
     private boolean isBlank(String value) {

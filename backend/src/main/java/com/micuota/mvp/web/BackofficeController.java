@@ -29,6 +29,9 @@ import com.micuota.mvp.service.SaveStudentBankAccountRequest;
 import com.micuota.mvp.service.StudentDashboardView;
 import com.micuota.mvp.service.PlanService;
 import com.micuota.mvp.service.PlanUsageView;
+import com.micuota.mvp.service.ReminderSettingsService;
+import com.micuota.mvp.service.ReminderSettingsView;
+import com.micuota.mvp.service.UpdateReminderSettingsRequest;
 import com.micuota.mvp.service.StudentBankAccountService;
 import com.micuota.mvp.service.StudentBankAccountView;
 import io.swagger.v3.oas.annotations.Operation;
@@ -63,6 +66,7 @@ public class BackofficeController {
     private final StudentBankAccountService studentBankAccountService;
     private final RecurringChargeService recurringChargeService;
     private final PlanService planService;
+    private final ReminderSettingsService reminderSettingsService;
 
     public BackofficeController(
         AuthSessionService authSessionService,
@@ -72,7 +76,8 @@ public class BackofficeController {
         LaunchpadService launchpadService,
         StudentBankAccountService studentBankAccountService,
         RecurringChargeService recurringChargeService,
-        PlanService planService
+        PlanService planService,
+        ReminderSettingsService reminderSettingsService
     ) {
         this.authSessionService = authSessionService;
         this.backofficeService = backofficeService;
@@ -82,6 +87,7 @@ public class BackofficeController {
         this.studentBankAccountService = studentBankAccountService;
         this.recurringChargeService = recurringChargeService;
         this.planService = planService;
+        this.reminderSettingsService = reminderSettingsService;
     }
 
     @PostMapping("/users")
@@ -331,6 +337,41 @@ public class BackofficeController {
         AuthSessionService.SessionContext session = authSessionService.requireSession(token);
         requireTeacher(session);
         return backofficeService.updatePaymentSettings(session.tenantId(), session.userId(), request);
+    }
+
+    @GetMapping("/reminder-settings")
+    @Operation(summary = "Ver recordatorios por mail", description = "Si estan activos, cada cuanto y en que casos se avisa a los clientes.")
+    public ReminderSettingsView reminderSettings(@RequestHeader("X-Auth-Token") String token) {
+        AuthSessionService.SessionContext session = authSessionService.requireSession(token);
+        requireTeacher(session);
+        return reminderSettingsService.get(session.userId());
+    }
+
+    @PostMapping("/reminder-settings")
+    @Operation(summary = "Cambiar recordatorios por mail", description = "Los casos que se activan rigen desde ahora: no se avisa por cobros anteriores.")
+    public ReminderSettingsView updateReminderSettings(
+        @RequestHeader("X-Auth-Token") String token,
+        @Valid @RequestBody UpdateReminderSettingsRequest request
+    ) {
+        AuthSessionService.SessionContext session = authSessionService.requireSession(token);
+        requireTeacher(session);
+        return reminderSettingsService.update(session.userId(), request);
+    }
+
+    @PostMapping("/payments/{operationId}/reminders/mute")
+    @Operation(summary = "Olvidar recordatorio", description = "No se mandan mas recordatorios por mail de este cobro.")
+    public PaymentOperation muteReminders(@RequestHeader("X-Auth-Token") String token, @PathVariable Long operationId) {
+        AuthSessionService.SessionContext session = authSessionService.requireSession(token);
+        requireTenantAdminOrTeacher(session);
+        return reminderSettingsService.muteFromBackoffice(session.tenantId(), session.userId(), session.role(), operationId);
+    }
+
+    @PostMapping("/payments/{operationId}/reminders/unmute")
+    @Operation(summary = "Reactivar recordatorio", description = "Deshace 'olvidar recordatorio', salvo que lo haya pedido el cliente.")
+    public PaymentOperation unmuteReminders(@RequestHeader("X-Auth-Token") String token, @PathVariable Long operationId) {
+        AuthSessionService.SessionContext session = authSessionService.requireSession(token);
+        requireTenantAdminOrTeacher(session);
+        return reminderSettingsService.unmuteFromBackoffice(session.tenantId(), session.userId(), session.role(), operationId);
     }
 
     @GetMapping("/student-bank-accounts")

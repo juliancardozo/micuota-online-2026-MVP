@@ -7,7 +7,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,6 +28,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
@@ -417,10 +422,165 @@ class PilotFlowIntegrationTest {
         webhook(operation, payment);
 
         assertThat(findOperation(academy, operation).path("status").asText()).isEqualTo("FAILURE");
-        jdbc.update("update payment_operations set next_retry_at = now() - interval '1 hour', due_at = now() - interval '1 day' where id = ?",
-            operation.path("id").asLong());
-        paymentRecoveryService.runDunningCycle();
-        verify(paymentNotificationService, never()).sendDunningReminderEmail(eq(academy.studentEmail), anyString(), any(), anyString(), anyString());
+        remindersSince(academy, "10 days");
+        paymentRecoveryService.sendReminders(noonInDays(8));
+        assertReminders(academy, 0);
+    }
+
+    @Test
+    void remindersAreOffUntilTheProfessionalTurnsThemOn() throws Exception {
+        Academy academy = newAcademy();
+        charge(academy, "1000.00", "ARS");
+        JsonNode settings = ok(get("/api/backoffice/reminder-settings", academy.session));
+        assertThat(settings.path("enabled").asBoolean()).isFalse();
+        assertThat(settings.path("frequency").asText()).isEqualTo("EVERY_3_DAYS");
+
+        paymentRecoveryService.sendReminders(noonInDays(8));
+        assertReminders(academy, 0);
+    }
+
+    @Test
+    void overdueRemindersRespectFrequencyHoursAndLimit() throws Exception {
+        Academy academy = newAcademy();
+        reminders(academy, true, "EVERY_3_DAYS", true, false, false);
+        JsonNode operation = charge(academy, "1000.00", "ARS");
+
+        paymentRecoveryService.sendReminders(noonInDays(3));
+        assertReminders(academy, 0);
+        paymentRecoveryService.sendReminders(noonInDays(8).withHour(8));
+        paymentRecoveryService.sendReminders(noonInDays(8).withHour(20));
+        assertReminders(academy, 0);
+        paymentRecoveryService.sendReminders(noonInDays(8));
+        paymentRecoveryService.sendReminders(noonInDays(8).plusHours(7));
+        paymentRecoveryService.sendReminders(noonInDays(10));
+        assertReminders(academy, 1);
+        paymentRecoveryService.sendReminders(noonInDays(11));
+        paymentRecoveryService.sendReminders(noonInDays(14));
+        assertReminders(academy, 3);
+        paymentRecoveryService.sendReminders(noonInDays(60));
+        assertReminders(academy, 3);
+        assertThat(jdbc.queryForObject("select count(*) from payment_events where operation_id = ? and event_type = 'REMINDER_SENT'",
+            Integer.class, operation.path("id").asLong())).isEqualTo(3);
+    }
+
+    @Test
+    void onceAndWeeklyFrequencies() throws Exception {
+        Academy once = newAcademy();
+        Academy weekly = newAcademy();
+        reminders(once, true, "ONCE", true, false, false);
+        reminders(weekly, true, "WEEKLY", true, false, false);
+        charge(once, "1000.00", "ARS");
+        charge(weekly, "1000.00", "ARS");
+
+        paymentRecoveryService.sendReminders(noonInDays(8));
+        paymentRecoveryService.sendReminders(noonInDays(12));
+        assertReminders(weekly, 1);
+        paymentRecoveryService.sendReminders(noonInDays(15));
+        assertReminders(once, 1);
+        assertReminders(weekly, 2);
+    }
+
+    @Test
+    void turningRemindersOnDoesNotChaseOldCharges() throws Exception {
+        Academy academy = newAcademy();
+        JsonNode old = charge(academy, "1000.00", "ARS");
+        jdbc.update("update payment_operations set created_at = now() - interval '30 days', due_at = now() - interval '23 days' where id = ?",
+            old.path("id").asLong());
+        reminders(academy, true, "EVERY_3_DAYS", true, true, true);
+
+        paymentRecoveryService.sendReminders(noonInDays(1));
+        assertReminders(academy, 0);
+    }
+
+    @Test
+    void pendingAndFailedCasesAreChosenSeparately() throws Exception {
+        Academy pending = newAcademy();
+        Academy failed = newAcademy();
+        reminders(pending, true, "ONCE", false, true, false);
+        reminders(failed, true, "ONCE", false, false, true);
+        charge(pending, "1000.00", "ARS");
+        JsonNode untouched = charge(failed, "1000.00", "ARS");
+
+        paymentRecoveryService.sendReminders(noonInDays(2));
+        assertReminders(pending, 1);
+        assertReminders(failed, 0);
+
+        jdbc.update("update payment_operations set status = 'PENDING' where id = ?", untouched.path("id").asLong());
+        paymentRecoveryService.sendReminders(noonInDays(9));
+        assertReminders(failed, 0);
+        jdbc.update("update payment_operations set status = 'FAILURE', updated_at = now() where id = ?", untouched.path("id").asLong());
+        paymentRecoveryService.sendReminders(noonInDays(9));
+        assertReminders(failed, 1);
+    }
+
+    @Test
+    void aMutedChargeGetsNoRemindersAndTheClientHasTheLastWord() throws Exception {
+        Academy academy = newAcademy();
+        Academy other = newAcademy();
+        reminders(academy, true, "EVERY_3_DAYS", true, false, false);
+        JsonNode operation = charge(academy, "1000.00", "ARS");
+        String path = "/api/backoffice/payments/" + operation.path("id").asLong() + "/reminders/";
+        ObjectNode empty = json.createObjectNode();
+
+        assertThat(post(path + "mute", other.session, empty, Map.of()).statusCode()).isEqualTo(400);
+        assertThat(ok(post(path + "mute", academy.session, empty, Map.of())).path("remindersMutedBy").asText()).isEqualTo("PROFESSIONAL");
+        paymentRecoveryService.sendReminders(noonInDays(8));
+        assertReminders(academy, 0);
+
+        assertThat(ok(post(path + "unmute", academy.session, empty, Map.of())).path("remindersMutedBy").isNull()).isTrue();
+        paymentRecoveryService.sendReminders(noonInDays(8));
+        assertReminders(academy, 1);
+
+        String token = operation.path("publicToken").asText();
+        assertThat(post("/api/public/payments/" + token + "/mute-reminders", null, empty, Map.of()).statusCode()).isEqualTo(200);
+        assertThat(post("/api/public/payments/inexistente/mute-reminders", null, empty, Map.of()).statusCode()).isEqualTo(400);
+        assertThat(post(path + "unmute", academy.session, empty, Map.of()).statusCode()).isEqualTo(400);
+        paymentRecoveryService.sendReminders(noonInDays(20));
+        assertReminders(academy, 1);
+        assertThat(findOperation(academy, operation).path("status").asText()).isEqualTo("CREATED");
+    }
+
+    @Test
+    void aReminderThatCouldNotBeSentDoesNotCount() throws Exception {
+        Academy academy = newAcademy();
+        reminders(academy, true, "ONCE", true, false, false);
+        JsonNode operation = charge(academy, "1000.00", "ARS");
+        when(paymentNotificationService.sendDunningReminderEmail(eq(academy.studentEmail), anyString(), any(), anyString(), anyString())).thenReturn(false);
+
+        paymentRecoveryService.sendReminders(noonInDays(8));
+        assertThat(findOperation(academy, operation).path("reminderCount").asInt()).isZero();
+    }
+
+    @Test
+    void remindersNeedAtLeastOneCase() throws Exception {
+        Academy academy = newAcademy();
+        assertThat(post("/api/backoffice/reminder-settings", academy.session, reminderBody(true, "ONCE", false, false, false), Map.of()).statusCode())
+            .isEqualTo(400);
+    }
+
+    private ObjectNode reminderBody(boolean enabled, String frequency, boolean overdue, boolean pending, boolean failed) {
+        return json.createObjectNode().put("enabled", enabled).put("frequency", frequency)
+            .put("overdue", overdue).put("pending", pending).put("failed", failed);
+    }
+
+    private void reminders(Academy academy, boolean enabled, String frequency, boolean overdue, boolean pending, boolean failed) throws Exception {
+        when(paymentNotificationService.sendDunningReminderEmail(eq(academy.studentEmail), anyString(), any(), anyString(), anyString())).thenReturn(true);
+        ok(post("/api/backoffice/reminder-settings", academy.session, reminderBody(enabled, frequency, overdue, pending, failed), Map.of()));
+    }
+
+    private void remindersSince(Academy academy, String age) throws Exception {
+        reminders(academy, true, "EVERY_3_DAYS", true, true, true);
+        jdbc.update("update teacher_profiles set remind_overdue_since = now() - ?::interval, remind_pending_since = now() - ?::interval, "
+            + "remind_failed_since = now() - ?::interval where id = (select teacher_id from payment_operations where student_user_id = ? limit 1)",
+            age, age, age, academy.studentId);
+    }
+
+    private void assertReminders(Academy academy, int times) {
+        verify(paymentNotificationService, times(times)).sendDunningReminderEmail(eq(academy.studentEmail), anyString(), any(), anyString(), anyString());
+    }
+
+    private static OffsetDateTime noonInDays(int days) {
+        return LocalDate.now(ZoneId.of("America/Montevideo")).plusDays(days).atTime(12, 0).atZone(ZoneId.of("America/Montevideo")).toOffsetDateTime();
     }
 
     @Test

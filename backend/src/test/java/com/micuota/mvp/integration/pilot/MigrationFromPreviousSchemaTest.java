@@ -36,7 +36,7 @@ class MigrationFromPreviousSchemaTest {
                 """);
 
             Flyway latest = Flyway.configure().dataSource(postgres.getPostgresDatabase()).load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
             latest.validate();
 
             try (ResultSet row = sql.executeQuery(

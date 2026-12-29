@@ -30,6 +30,11 @@ public class PaymentEventService {
     }
 
     @Transactional
+    public PaymentEvent recordReminderSent(PaymentOperation operation) {
+        return saveEvent(operation, PaymentEventType.REMINDER_SENT, operation.getStatus(), operation.getStatus(), "{\"channel\":\"email\"}");
+    }
+
+    @Transactional
     public PaymentEvent recordWebhookReceived(PaymentOperation operation, String rawPayload) {
         return saveEvent(operation, PaymentEventType.WEBHOOK_RECEIVED, operation.getStatus(), operation.getStatus(), rawPayload);
     }

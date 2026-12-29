@@ -1,6 +1,6 @@
 /* MiCuota - app del que cobra (profesor.html).
    Vistas por hash: #inicio, #cobros, #cobro/{id}, #nuevo, #nuevo/persona/{id}, #listo/{id},
-   #personas, #persona/{id}, #persona/nueva, #mercadopago, #cuenta */
+   #personas, #persona/{id}, #persona/nueva, #mercadopago, #notificaciones, #cuenta */
 (function () {
   "use strict";
   const MC = window.MC;
@@ -126,7 +126,7 @@
     document.getElementById("sidebar-user").textContent = name ? `${name} · ${state.me.email}` : "";
   }
   function markNav(name) {
-    const map = { cobro: "cobros", listo: "nuevo", persona: "personas", mercadopago: "cuenta", medios: "cuenta" };
+    const map = { cobro: "cobros", listo: "nuevo", persona: "personas", mercadopago: "cuenta", medios: "cuenta", notificaciones: "cuenta" };
     const active = map[name] || name;
     document.querySelectorAll("[data-nav]").forEach((a) => {
       if (a.dataset.nav === active) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -151,6 +151,7 @@
       personas: renderPeople,
       persona: () => (parts[1] === "nueva" ? renderNewPerson() : renderPerson(parts[1])),
       medios: renderMethods,
+      notificaciones: renderReminders,
       mercadopago: renderMercadoPago,
       cuenta: renderAccount
     };
@@ -366,6 +367,7 @@
             <button type="button" class="btn" data-action="qr" data-id="${p.id}">${icons.qr} Mostrar QR</button>
           </div>
           <a class="btn btn-ghost" href="${esc(link)}" target="_blank" rel="noopener">${icons.eye} Ver lo que ve tu cliente</a>
+          ${st.owes ? reminderAction(p) : ""}
           ${paidByHand(p) ? `<button type="button" class="btn btn-ghost" data-action="paid-undo" data-id="${p.id}">Deshacer: no me pagó</button>` : ""}
         </div>
       </div>
@@ -815,6 +817,69 @@
     });
   }
 
+  /* ---------------- Notificaciones ---------------- */
+  function reminderAction(p) {
+    if (p.remindersMutedBy === "CLIENT") return `<p class="hint center" style="margin:0">Tu cliente pidió no recibir recordatorios por mail de este cobro.</p>`;
+    return p.remindersMutedBy
+      ? `<button type="button" class="btn btn-ghost" data-action="reminder-unmute" data-id="${p.id}">${icons.bell} Reactivar recordatorios por mail</button>`
+      : `<button type="button" class="btn btn-ghost" data-action="reminder-mute" data-id="${p.id}">${icons.bell} Olvidar recordatorio por mail</button>`;
+  }
+
+  async function renderReminders() {
+    const back = `<a class="back" href="#cuenta">${icons.arrowLeft} Mi cuenta</a>`;
+    if (!state.reminders) {
+      setView(`<div class="card empty"><span class="spinner" aria-hidden="true"></span><p class="muted">Cargando…</p></div>`, "Notificaciones");
+      try { state.reminders = await api("/api/backoffice/reminder-settings"); } catch (error) {
+        if (parseHash().name !== "notificaciones") return;
+        return setView(`${back}<div class="card empty"><div class="empty-icon">${icons.alert}</div><h1 style="font-size:1.5rem">No pudimos cargar tus notificaciones</h1><p class="muted">${esc(humanError(error))}</p><button class="btn btn-primary btn-lg" type="button" data-action="reminders-retry">Intentar de nuevo</button></div>`, "Notificaciones");
+      }
+      if (parseHash().name !== "notificaciones") return;
+    }
+    const s = state.reminders;
+    const muted = state.payments.filter((p) => p.remindersMutedBy && statusOf(p).owes);
+    const option = (type, name, value, checked, title, sub) => `<label class="choice"><input type="${type}" name="${name}" value="${value}" ${checked ? "checked" : ""} /><span class="choice-box"><strong>${title}</strong>${sub ? `<span>${sub}</span>` : ""}</span></label>`;
+    const html = `${back}
+      <div class="view-head"><h1>Notificaciones</h1><p>Elegí si MiCuota les recuerda por mail a tus clientes que tienen un pago pendiente.</p></div>
+      <form class="card" id="reminders-form" novalidate>
+        ${option("checkbox", "enabled", "1", s.enabled, "Mandar recordatorios por mail", "Si está apagado, no se manda ninguno")}
+        <div id="reminder-options" ${s.enabled ? "" : "hidden"} style="margin-top:20px">
+          <fieldset class="choice-group"><legend>¿Cada cuánto?</legend>
+            ${option("radio", "frequency", "ONCE", s.frequency === "ONCE", "Una sola vez")}
+            ${option("radio", "frequency", "EVERY_3_DAYS", s.frequency === "EVERY_3_DAYS", "Cada 3 días", `Hasta ${s.maxPerCharge} por cobro`)}
+            ${option("radio", "frequency", "WEEKLY", s.frequency === "WEEKLY", "Una vez por semana", `Hasta ${s.maxPerCharge} por cobro`)}
+          </fieldset>
+          <fieldset class="choice-group" style="margin-top:20px"><legend>¿En qué casos?</legend>
+            ${option("checkbox", "overdue", "1", s.overdue, "Vencido", "Pasó la fecha y no pagó")}
+            ${option("checkbox", "pending", "1", s.pending, "Pendiente", "Pasó un día desde que creaste el cobro")}
+            ${option("checkbox", "failed", "1", s.failed, "Rechazado", "Intentó pagar y no pudo")}
+          </fieldset>
+          <p class="hint" style="margin-top:12px">Salen entre las 9 y las 20 h de Uruguay. Lo que actives vale desde ahora: no avisamos por cobros que ya estaban vencidos, pendientes o rechazados.</p>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" id="reminders-submit" style="margin-top:20px">Guardar</button>
+      </form>
+      ${muted.length ? `<h2 class="section-title">Cobros sin recordatorios</h2>
+      <ul class="rows">${muted.map((p) => `<li><div class="row-item">
+        <a class="row-text" href="#cobro/${p.id}"><p class="row-name">${esc(personName(p))}</p><p class="row-sub">${esc(p.description)}</p></a>
+        ${p.remindersMutedBy === "CLIENT" ? `<span class="small muted">Lo pidió tu cliente</span>` : `<button type="button" class="btn" data-action="reminder-unmute" data-id="${p.id}">Reactivar</button>`}
+      </div></li>`).join("")}</ul>` : ""}
+      <p class="hint" style="margin-top:16px">El primer mail con el link de pago y los recordatorios que mandás vos por WhatsApp no cambian.</p>`;
+    setView(html, "Notificaciones");
+    const form = document.getElementById("reminders-form");
+    form.elements.enabled.addEventListener("change", (e) => { document.getElementById("reminder-options").hidden = !e.target.checked; });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = form.elements;
+      const body = { enabled: f.enabled.checked, frequency: f.frequency.value, overdue: f.overdue.checked, pending: f.pending.checked, failed: f.failed.checked };
+      if (body.enabled && !body.overdue && !body.pending && !body.failed) return toast("Elegí al menos un caso para avisar.", true);
+      const btn = document.getElementById("reminders-submit");
+      busy(btn, true, "Guardando…");
+      try {
+        state.reminders = await api("/api/backoffice/reminder-settings", { method: "POST", body });
+        toast(body.enabled ? "Guardado" : "Listo, no se mandan recordatorios");
+      } catch (error) { toast(humanError(error), true); } finally { busy(btn, false); }
+    });
+  }
+
   /* ---------------- Mercado Pago ---------------- */
   function feePercent(bps) {
     return `${(Number(bps || 0) / 100).toLocaleString("es-UY", { maximumFractionDigits: 2 })}%`;
@@ -995,6 +1060,10 @@
         ${settingRow("#medios", "wallet", "Cómo te pagan", methods.length ? methods.join(" · ") : "Todavía sin elegir")}
         ${settingRow("#mercadopago", "link", "Mercado Pago", mpConnected() ? "Los pagos se marcan solos" : "Conectalo para cobrar con tarjeta", mpPill)}
       </ul>
+      <h2 class="section-title">Avisos</h2>
+      <ul class="rows">
+        ${settingRow("#notificaciones", "bell", "Notificaciones", "Recordatorios por mail a tus clientes")}
+      </ul>
       ${planCard()}
       <h2 class="section-title">Pantalla</h2>
       <div class="card">
@@ -1065,6 +1134,19 @@
       case "mp-country": store.set("micuota.mpCountry", el.dataset.country); renderMercadoPago({ refresh: false }); break;
       case "mp-retry": renderMercadoPago(); break;
       case "methods-retry": renderMethods(); break;
+      case "reminders-retry": renderReminders(); break;
+      case "reminder-mute":
+      case "reminder-unmute": {
+        if (!p) break;
+        const mute = el.dataset.action === "reminder-mute";
+        busy(el, true, "Guardando…");
+        try {
+          replacePayment(await api(`/api/backoffice/payments/${encodeURIComponent(p.id)}/reminders/${mute ? "mute" : "unmute"}`, { method: "POST" }));
+          toast(mute ? "Listo, no le mandamos más recordatorios de este cobro" : "Este cobro vuelve a seguir tus notificaciones");
+          route();
+        } catch (error) { toast(humanError(error), true); busy(el, false); }
+        break;
+      }
       case "paid-open": {
         const form = document.getElementById("paid-form");
         if (form) { form.hidden = false; el.hidden = true; form.querySelector("input").focus(); }
