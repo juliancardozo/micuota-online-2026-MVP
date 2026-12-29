@@ -86,7 +86,7 @@
     const isMonthly = frequency === "mensual";
     const conviene =
       channel === "suscripcion" || isMonthly
-        ? "Suscripcion mensual con recordatorio automatico"
+        ? "Suscripcion mensual con recordatorios por mail opcionales"
         : channel === "qr"
         ? "QR para cobro inmediato"
         : "Link de pago por WhatsApp";

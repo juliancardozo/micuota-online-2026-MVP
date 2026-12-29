@@ -50,9 +50,10 @@ public class PaymentNotificationService {
         }
     }
 
-      public void sendDunningReminderEmail(String payerEmail, String teacherName, PaymentOperation operation, String subject, String body) {
+      /** Devuelve si el mail salio: solo entonces cuenta como recordatorio. */
+      public boolean sendDunningReminderEmail(String payerEmail, String teacherName, PaymentOperation operation, String subject, String body) {
         if (payerEmail == null || payerEmail.isBlank()) {
-          return;
+          return false;
         }
 
         try {
@@ -65,8 +66,10 @@ public class PaymentNotificationService {
           helper.setText(buildReminderTemplate(teacherName, operation, body), true);
 
           mailSender.send(mime);
+          return true;
         } catch (Exception ex) {
           log.warn("No se pudo enviar recordatorio operationId={}: {}", operation.getId(), ex.getClass().getSimpleName());
+          return false;
         }
       }
 
@@ -175,6 +178,9 @@ public class PaymentNotificationService {
                       <p style="margin:0;">
                         <a href="%s" style="display:inline-block;padding:12px 18px;border-radius:999px;background:#c04e11;color:#fff;text-decoration:none;font-weight:700;">Ver cómo pagar</a>
                       </p>
+                      <p style="margin:22px 0 0;font-size:12px;color:#6b7280;">
+                        ¿No querés más avisos de este pago? <a href="%s" style="color:#6b7280;">Dejar de recibir recordatorios</a>
+                      </p>
                     </td>
                   </tr>
                 </table>
@@ -186,7 +192,8 @@ public class PaymentNotificationService {
             operation.getCurrency(),
             operation.getAmount(),
             escapeHtml(body),
-            publicLink(operation)
+            publicLink(operation),
+            publicLink(operation) + "&amp;recordatorios=no"
         );
     }
 

@@ -19,12 +19,19 @@ PAYMENT_LINK_SENT
 
 ## Recordatorios
 
-El servicio de recupero puede enviar recordatorios por email para pagos:
+Estan **apagados por defecto**. Cada profesional los activa en Mi cuenta > Notificaciones y elige:
 
-- creados y no completados
-- pendientes
-- fallidos
-- vencidos
+- frecuencia: una sola vez, cada 3 dias o una vez por semana
+- casos: vencido, pendiente (un dia despues de crear el cobro) o rechazado
+
+Reglas:
+
+- Como maximo 3 por cobro, entre las 9 y las 20 h de Montevideo.
+- Activar un caso rige desde ese momento: no se avisa por cobros que ya estaban asi.
+- No se avisa si el pago esta en proceso, en revision o devuelto.
+- "Olvidar recordatorio" en un cobro corta sus mails. El cliente tambien puede cortarlos desde el mail, y el profesional no puede reactivarlos.
+
+Cada envio queda registrado como `REMINDER_SENT`.
 
 ## Alertas operativas
 
